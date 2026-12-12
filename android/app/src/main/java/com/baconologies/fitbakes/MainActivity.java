@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
         add(c,label("◆  SYSTEM ONLINE  /  HUNTER STATUS",12,CYAN,true),12);
         add(c,label("ASCEND.",38,WHITE,true),3);
         add(c,label(hunter.optString("name","Hunter")+"  ·  RANK "+hunter.optString("rank","—"),19,MUTED,true),20);
-        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setBackground(surface(PANEL,CYAN));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setBackground(surface(PANEL,CYAN));
         add(card,label("LEVEL  "+hunter.optInt("level"),30,CYAN,true),10);
         int xp=hunter.optInt("currentXp"),required=hunter.optInt("requiredXp");
         add(card,label(xp+" / "+required+" XP",14,WHITE,false),8);
