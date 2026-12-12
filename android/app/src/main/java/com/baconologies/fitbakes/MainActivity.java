@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
         card.addView(bar,new LinearLayout.LayoutParams(-1,dp(12)));
         int progress=required>0?Math.max(0,Math.min(1000,Math.round(xp*1000f/required))):0;
-        ObjectAnimator.ofInt(bar,"progress",progress).setDuration(650).start();
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) ObjectAnimator.ofInt(bar,"progress",progress).setDuration(650).start(); else bar.setProgress(progress);
         add(c,card,18);
         add(c,label("TODAY'S MISSION",12,CYAN,true),8);
         add(c,label(workout==null?"Training":workout.optString("name","Training"),24,WHITE,true),8);
@@ -190,8 +190,8 @@ public class MainActivity extends Activity {
             if(assets!=null)for(int i=0;i<assets.length();i++){JSONObject a=assets.optJSONObject(i);if(a!=null&&"fitbakes.apk".equals(a.optString("name"))){apk=a.optString("browser_download_url");break;}}
             final String download=apk;
             main.post(()->{checking=false;if(destroyed)return;
-                if(code>BuildConfig.VERSION_CODE&&download!=null&&download.startsWith("https://github.com/baconene/fitness/releases/download/")){
-                    new AlertDialog.Builder(this).setTitle("SYSTEM UPDATE AVAILABLE").setMessage("A new Fitbakes build is ready. Android will ask you to approve installation.").setPositiveButton("Download", (d,w)->openExternal(Uri.parse(download))).setNegativeButton("Later",null).show();
+                if((BuildConfig.DEBUG || code>BuildConfig.VERSION_CODE)&&download!=null&&download.startsWith("https://github.com/baconene/fitness/releases/download/")){
+                    new AlertDialog.Builder(this).setTitle("SYSTEM UPDATE AVAILABLE").setMessage(BuildConfig.DEBUG ? "A signed production build is available. It installs separately from this preview." : "A new Fitbakes build is ready. Android will ask you to approve installation.").setPositiveButton("Download", (d,w)->openExternal(Uri.parse(download))).setNegativeButton("Later",null).show();
                 }else if(explicit)new AlertDialog.Builder(this).setTitle("System update").setMessage("No newer signed release found.").setPositiveButton("OK",null).show();
             });
         }catch(Exception e){main.post(()->{checking=false;if(explicit&&!destroyed)new AlertDialog.Builder(this).setTitle("Update check unavailable").setMessage("No published signed build could be reached.").setPositiveButton("OK",null).show();});}});

@@ -51,8 +51,15 @@ class HunterDashboardTest extends TestCase
     public function test_mobile_status_uses_authenticated_hunter(): void
     {
         $user = $this->awakenedUser();
-        $other = $this->awakenedUser();
-        $other->hunterProfile()->update(['codename' => 'Other hunter']);
+        $other = User::factory()->create();
+        $other->hunterProfile()->create([
+            'codename' => 'Other hunter',
+            'rank' => HunterRank::ERank,
+            'current_level' => 1,
+            'current_xp' => 0,
+            'total_xp_earned' => 0,
+            'awakened_at' => now(),
+        ]);
 
         $this->actingAs($user)->getJson(route('mobile.status'))
             ->assertOk()
