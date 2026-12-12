@@ -1,13 +1,13 @@
-# Fitbakes Android
+# Fitbakes RPG Android
 
-Native Android status screen + same-origin Laravel/Inertia WebView for the existing interactive modules. No second user database. Session cookies stay in Android's WebView cookie store; the native status endpoint uses the same session and returns 401 (unauthenticated), 409 (onboarding required) or 200 (status). Health data is not cached locally. Internet is required.
+Native Kotlin + Jetpack Compose client, no WebView in the core app. Original procedural hunter silhouette, rotating rune rings and XP transitions; no third-party art is copied. Rive is an animation reference, not a runtime dependency until original .riv assets exist.
 
-Default server: https://www.fitness.baconologies.com (deployment must be verified). Override using repository Actions variable FITBAKES_BASE_URL with the canonical HTTPS origin. Deploy Laravel main first.
+Laravel is the sole durable fitness datastore. Existing accounts sign in via Sanctum (30-day scoped tokens stored encrypted in Android Keystore). The API uses existing controllers, services and policies. Reads refresh on tab change, app resume, manual refresh and after successful mutations. The app requires internet; failed writes are not replayed automatically and no separate local fitness database exists.
 
-Build: JDK 17, Android SDK 35, Gradle 8.9; gradle -p android :app:assembleDebug.
+Deploy Laravel main with `php artisan migrate --force`. Configure repository Actions variable FITBAKES_BASE_URL to the actual HTTPS origin; the current default is https://www.fitness.baconologies.com and remains unverified. Registration/onboarding and advanced web-only features open the existing website in the external browser.
 
-Every main push runs Android APK workflow. Without signing secrets, CI publishes a debug preview with a separate app ID. For production, create a private persistent Android signing keystore, back it up securely, and configure Actions secrets FITBAKES_KEYSTORE_B64 (base64 keystore), FITBAKES_KEYSTORE_PASSWORD, FITBAKES_KEY_ALIAS, FITBAKES_KEY_PASSWORD. Never commit signing keys. The production app checks latest signed release on resume, offers download when versionCode increases, and relies on Android's installer confirmation. Silent updates are not supported for ordinary sideloaded apps. Preview and stable are distinct installations; preview debug certificates may change between builds.
+API contract: /api/mobile/v1/login {email,password} returns token, onboardingRequired. Bearer mobile token required on all other routes. GET status, quests, workouts, workouts/{id}/live, hunter, inventory, gates, health, meals, achievements, calendar and calendar/agenda return JSON. POST quest claim, workouts/create (POST workouts), workout start/sets/complete, hunter stats/skills/titles, inventory equip/unequip, dungeon entry, boss challenge, health logs and meals use existing web validation and server business logic. Successful redirect-based actions return {ok:true,path}; set completion returns actual set and XP. 401 unauthorized, 403 forbidden, 409 onboarding/unavailable, 422 validation and 429 throttled. No automatic retry for writes.
 
-Five reusable Claude agent definitions live in .claude/agents/fitness-*.md; these are role configurations, not independently running services.
+CI runs Laravel mobile contract/dashboard tests, Android unit tests and lint before publishing APK. Production signing requires persistent Actions secrets FITBAKES_KEYSTORE_B64, FITBAKES_KEYSTORE_PASSWORD, FITBAKES_KEY_ALIAS, FITBAKES_KEY_PASSWORD. Without secrets the preview uses a separate debug package. Android asks the user before sideloading a newer signed release. Keep signing material private.
 
-QA: verify login/registration, onboarding, status, navigation, workout completion, quest claim, meal logging, offline retry, keyboard/insets, TalkBack, reduced motion and update install on a real device. Laravel tests: php artisan test --filter=HunterDashboardTest.
+Seven agent role configurations are in .claude/agents. Device QA, live API verification and production deployment are separate from CI checks.

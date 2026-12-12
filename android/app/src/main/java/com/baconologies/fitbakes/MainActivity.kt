@@ -1,0 +1,554 @@
+package com.baconologies.fitbakes
+
+import android.animation.ValueAnimator
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import kotlin.math.*
+
+private val Ink = Color(0xFF080C19)
+private val Panel = Color(0xFF111A2F)
+private val Cyan = Color(0xFF76E5FF)
+private val Violet = Color(0xFFB5A0FF)
+private val Muted = Color(0xFFA8B6D0)
+private val White = Color(0xFFF0F5FF)
+private val Gold = Color(0xFFFFD48B)
+private val Rim = Color(0xFF334563)
+
+class MainActivity : ComponentActivity() {
+    private var resumeTick by mutableIntStateOf(0)
+    private lateinit var vault: TokenVault
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        vault = TokenVault(this)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, onPrimary = Ink, secondary = Violet, background = Ink, surface = Panel, onSurface = White, onBackground = White)) {
+                HunterApp(vault, resumeTick, { openWeb(it) }, { openExternal(it) })
+            }
+        }
+    }
+    override fun onResume() { super.onResume(); resumeTick++ }
+    private fun openWeb(path: String) { openExternal(BuildConfig.BASE_URL + path) }
+    private fun openExternal(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+}
+
+private data class Screen(val label: String, val path: String, val glyph: String)
+private val lobby = Screen("Lobby", "status", "◇")
+private val tabs = listOf(lobby, Screen("Quests", "quests", "✦"), Screen("Train", "workouts", "⚔"), Screen("Gates", "gates", "◎"), Screen("More", "more", "▦"))
+private val extras = listOf(Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"))
+
+@Composable
+private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit, external: (String) -> Unit) {
+    val api = remember { NativeApi() }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var token by remember { mutableStateOf(vault.load()) }
+    var screen by remember { mutableStateOf(lobby) }
+    var data by remember { mutableStateOf<JSONObject?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var onboarding by remember { mutableStateOf(false) }
+    var lastLevel by remember(token) { mutableIntStateOf(0) }
+    var reward by remember { mutableStateOf("") }
+    var update by remember { mutableStateOf("") }
+    var lastUpdateCheck by remember { mutableLongStateOf(0L) }
+    val motion = ValueAnimator.areAnimatorsEnabled()
+    fun resetSession() { vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; lastLevel = 0 }
+    fun navigate(next: Screen) {
+        if (writing) return
+        if (next != screen) { screen = next; data = null; notice = ""; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+    }
+    fun failure(e: Exception) {
+        if (e is ApiError && e.status == 401) resetSession()
+        if (e is ApiError && e.status == 409) onboarding = true
+        notice = if (e is ApiError) e.message ?: "Request failed." else "Connection or server error. Check your internet and refresh. A failed save may already have reached the server."
+    }
+    fun mutate(path: String, body: JSONObject = JSONObject(), method: String = "POST", next: Screen? = null, announce: String = "Saved to the system") {
+        if (writing || busy || token.isBlank()) return
+        writing = true; notice = ""
+        val auth = token
+        scope.launch {
+            try {
+                val result = api.request(path, auth, body, method)
+                if (auth != token) return@launch
+                val xp = result.optInt("xpAwarded")
+                reward = if (xp > 0) "+$xp XP  ·  SET RECORDED" else announce
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val route = result.optString("path")
+                val workoutRoute = Regex("^/workouts/([0-9]+)/live$").matchEntire(route)
+                if (next != null) { screen = next; data = null }
+                else if (path == "workouts" || path.endsWith("/start")) {
+                    if (workoutRoute != null) { screen = Screen("Mission","workouts/"+workoutRoute.groupValues[1]+"/live","⚔"); data = null }
+                }
+                refresh++
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { failure(e); refresh++ }
+            finally { writing = false }
+        }
+    }
+    LaunchedEffect(token, screen, refresh, resumeTick) {
+        if (token.isBlank() || screen.path == "more") { busy = false; return@LaunchedEffect }
+        busy = true
+        try {
+            val result = api.request(screen.path, token)
+            data = result; notice = ""; onboarding = false
+            if (screen == lobby) {
+                val level = result.obj("hunter").optInt("level")
+                if (lastLevel > 0 && level > lastLevel) reward = "AWAKENING  ·  LEVEL $level"
+                lastLevel = level
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { failure(e) }
+        finally { busy = false }
+    }
+    LaunchedEffect(resumeTick) {
+        if (System.currentTimeMillis() - lastUpdateCheck < 1800000) return@LaunchedEffect
+        lastUpdateCheck = System.currentTimeMillis()
+        update = checkRelease()
+    }
+    BackHandler(enabled = token.isNotBlank() && screen != lobby) { if (!writing) navigate(if (screen.path.startsWith("workouts/")) tabs[2] else lobby) }
+    Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (token.isBlank()) {
+                Login(busy = writing, error = notice, onWeb = web) { email, password ->
+                    if (!writing) {
+                        writing = true; notice = ""
+                        scope.launch {
+                            try {
+                                val response = api.request("login", body = payload("email" to email.trim(), "password" to password))
+                                val newToken = response.getString("token")
+                                vault.save(newToken); token = newToken
+                                onboarding = response.optBoolean("onboardingRequired")
+                                screen = lobby; data = null
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { failure(e) }
+                            finally { writing = false }
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("FITBAKES / SYSTEM", color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                        Text(if (busy || writing) "Synchronizing…" else if (notice.isNotBlank()) "Connection / action notice" else "LARAVEL CONNECTED", color = Muted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { refresh++ }, enabled = !writing && !busy) { Text("Refresh") }
+                }
+                if (busy || writing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = Panel)
+                if (update.isNotBlank()) {
+                    TextButton(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
+                }
+                if (notice.isNotBlank()) {
+                    Text(notice, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                }
+                if (onboarding) {
+                    Column(Modifier.weight(1f).padding(24.dp), verticalArrangement = Arrangement.Center) {
+                        Text("AWAKEN YOUR HUNTER", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text("Finish creating your hunter profile on the website, then return here and refresh.", color = Muted)
+                        GameButton("Open onboarding", { web("/onboarding") })
+                        GameButton("Refresh status", { refresh++ })
+                        TextButton(onClick = { scope.launch { try { api.request("logout",token,JSONObject()) } catch (_: Exception) {} finally { resetSession() } } }) { Text("Sign out") }
+                    }
+                } else {
+                    Box(Modifier.weight(1f)) {
+                        val current = data
+                        when {
+                            screen.path == "more" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                item { Heading("HUNTER SYSTEM","More dimensions") }
+                                items(extras) { extra -> PanelCard { GameButton(extra.glyph+"  "+extra.label, { navigate(extra) }) } }
+                                item { GameButton("Open web app • programs & profile", { web("/dashboard") }) }
+                                item { GameButton("Check APK updates", { scope.launch { update = checkRelease(); if(update.isBlank()) notice="No newer signed release found, or the release service is unavailable." } }) }
+                                item { GameButton("Sign out", { if (!writing) { writing = true; scope.launch { try { api.request("logout",token,JSONObject()) } catch (_: Exception) { } finally { resetSession(); writing = false } } } }, !writing) }
+                            }
+                            current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                if (busy) CircularProgressIndicator(color = Cyan) else GameButton("Reconnect to system", { refresh++ })
+                            }
+                            else -> key(screen.path) {
+                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp,end = 18.dp,top = 8.dp,bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    when (screen.path) {
+                                        "status" -> {
+                                            item { Hero(current, motion) }
+                                            item {
+                                                val w = current.obj("todayWorkout")
+                                                PanelCard {
+                                                    Heading("DAILY MISSION",w.optString("name","Training"))
+                                                    Text(w.optString("focus","Recovery"),color=Muted)
+                                                    GameButton("Enter training grounds", { navigate(tabs[2]) })
+                                                }
+                                            }
+                                            item {
+                                                val week = current.obj("weeklyProgress")
+                                                val water = current.obj("health").obj("water")
+                                                PanelCard {
+                                                    Heading("VITALS","Daily progress")
+                                                    Meter("Weekly missions",week.optInt("workoutsCompleted"),week.optInt("workoutsTarget"),motion)
+                                                    Meter("Water logged (mL)",water.optInt("consumedMl"),water.optInt("targetMl"),motion)
+                                                    GameButton("Recovery & nutrition", { navigate(extras[2]) })
+                                                }
+                                            }
+                                            item { PanelCard { Heading("ATTRIBUTES","Hunter build"); current.obj("stats").rows("attributes").forEach { Text(it.optString("name")+"  •  "+it.optInt("value"),color=White) }; GameButton("Open skill tree", { navigate(extras[0]) }) } }
+                                        }
+                                        "quests" -> {
+                                            item { Heading("QUEST BOARD","Daily & weekly objectives") }
+                                            val quests = current.obj("quests").rows("data")
+                                            if (quests.isEmpty()) item { Text("No quests assigned yet.",color=Muted) }
+                                            items(quests) { q ->
+                                                val done = q.optString("status").equals("Completed",true)
+                                                val ready = q.optString("status").equals("Active",true) && q.optInt("current") >= q.optInt("target")
+                                                PanelCard {
+                                                    Text(q.optString("type").uppercase()+" QUEST   •   +"+q.optInt("xp")+" XP",color=Gold,fontSize=11.sp)
+                                                    Text(q.optString("name"),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                                                    Text(q.optString("description",""),color=Muted,fontSize=13.sp)
+                                                    Meter(q.optString("status"),q.optInt("current"),q.optInt("target"),motion)
+                                                    GameButton(if(done) "Reward claimed" else if(ready) "Claim reward" else "Objective in progress", { mutate("quests/"+q.optInt("id")+"/claim",announce="QUEST REWARD SAVED") }, ready && !writing && !busy)
+                                                }
+                                            }
+                                        }
+                                        "workouts" -> {
+                                            item { Heading("TRAINING GROUNDS","Choose your mission") }
+                                            item { NewWorkout(current.rows("exercises"),!writing&&!busy) { exercise, name, sets ->
+                                                mutate("workouts",payload("name" to name,"exercises" to JSONArray().put(payload("exercise_id" to exercise,"sets" to sets))))
+                                            } }
+                                            val workouts = current.obj("workouts").rows("data")
+                                            if(workouts.isEmpty()) item { Text("No workouts yet. Create a mission above.",color=Muted) }
+                                            items(workouts) { w -> PanelCard {
+                                                val id=w.optInt("id"); val state=w.optString("status")
+                                                Text(state.uppercase(),color=Cyan,fontSize=11.sp)
+                                                Text(w.optString("name"),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                                                Text(w.optString("scheduled_date").take(10),color=Muted)
+                                                GameButton(if(state=="completed") "View mission" else if(state=="in_progress") "Resume mission" else "Start mission", {
+                                                    if(state=="completed" || state=="in_progress") navigate(Screen("Mission","workouts/$id/live","⚔"))
+                                                    else mutate("workouts/$id/start")
+                                                },!writing&&!busy)
+                                            } }
+                                        }
+                                        "gates" -> {
+                                            item { Heading("DUNGEON GATES","Enter the next dimension") }
+                                            val active=current.optJSONObject("activeRun")
+                                            if(active!=null) item { PanelCard { Text("ACTIVE GATE",color=Gold);Text(active.obj("dungeon").optString("name","Dungeon"));GameButton("Train to advance", {navigate(tabs[2])});GameButton("Leave gate",{mutate("dungeons/runs/"+active.optInt("id")+"/abandon")},!writing&&!busy) } }
+                                            items(current.rows("dungeons")) { gate -> PanelCard {
+                                                GateArt(gate.optString("rank"),motion)
+                                                Text(gate.optString("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                                                Text(gate.optString("description"),color=Muted)
+                                                Text("Rank "+gate.optString("rank")+"  •  "+gate.optInt("floors")+" floors",color=Gold)
+                                                GameButton(if(gate.optBoolean("available")) "Enter gate" else "Gate locked", { mutate("dungeons/"+gate.optInt("id")+"/enter",announce="GATE OPENED") },gate.optBoolean("available")&&active==null&&!writing&&!busy)
+                                            } }
+                                            val encounter=current.optJSONObject("encounter")
+                                            if(encounter!=null) item { PanelCard {
+                                                Heading("BOSS ENCOUNTER",encounter.obj("boss").optString("name","Active boss"))
+                                                val hp=encounter.optInt("current_health",encounter.optInt("remaining_health",0))
+                                                val maxHp=encounter.obj("boss").optInt("max_health")
+                                                if(maxHp>0 && (encounter.has("current_health")||encounter.has("remaining_health"))) Meter("Boss HP",hp,maxHp,motion)
+                                                Text("Completed workouts deal damage. Rest when needed.",color=Muted)
+                                                GameButton("Go to training",{navigate(tabs[2])})
+                                            } }
+                                            items(current.rows("bosses")) { boss -> PanelCard {
+                                                Text("BOSS  •  RANK "+boss.optString("rank"),color=Violet)
+                                                Text(boss.optString("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                                                Text(boss.optString("description"),color=Muted)
+                                                Text("HP "+boss.optInt("health")+"  •  XP "+boss.optInt("xp"),color=Gold)
+                                                GameButton("Challenge boss",{mutate("bosses/"+boss.optInt("id")+"/challenge",announce="BOSS CHALLENGE ACTIVE")},boss.optBoolean("available")&&encounter==null&&!writing&&!busy)
+                                            } }
+                                        }
+                                        "hunter" -> {
+                                            item { Heading("CHARACTER BUILD","Skills & attributes") }
+                                            item { PanelCard {
+                                                val hunter=current.obj("hunter"); val stats=hunter.obj("stats")
+                                                Text(hunter.optString("codename")+" • Rank "+hunter.optString("rank"),fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                                Text("Available points: "+stats.optInt("stat_points_available"),color=Gold)
+                                                listOf("strength","endurance","agility","vitality","willpower").forEach { stat ->
+                                                    Row(verticalAlignment=Alignment.CenterVertically) {Text(stat.replaceFirstChar{it.uppercase()}+"  "+stats.optInt(stat),Modifier.weight(1f));TextButton(onClick={mutate("hunter/stats",payload("stat" to stat))},enabled=stats.optInt("stat_points_available")>0&&!writing&&!busy){Text("+1")} }
+                                                }
+                                            } }
+                                            items(current.rows("skills")) { skill -> PanelCard {
+                                                Text("◇  "+skill.optString("name"),fontSize=19.sp,color=Violet)
+                                                Text(skill.optString("description"),color=Muted)
+                                                Meter("Skill level",skill.optInt("level"),skill.optInt("maxLevel"),motion)
+                                                GameButton("Unlock skill",{mutate("hunter/skills/"+skill.optInt("id"),announce="SKILL UNLOCKED")},skill.obj("requirement").optBoolean("eligible")&&skill.optInt("level")==0&&!writing&&!busy)
+                                            } }
+                                            items(current.rows("titles")) { title -> PanelCard { Text(title.optString("name"),color=Gold);Text(title.optString("description"),color=Muted);GameButton(if(title.optBoolean("equipped"))"Equipped" else "Equip title",{mutate("hunter/titles/"+title.optInt("id"))},title.optBoolean("owned")&&!title.optBoolean("equipped")&&!writing&&!busy) } }
+                                        }
+                                        "inventory" -> {
+                                            item { Heading("INVENTORY","Equipment & loot") }
+                                            if(current.rows("items").isEmpty())item { Text("No loot collected yet.",color=Muted) }
+                                            items(current.rows("items")) { loot -> PanelCard {
+                                                Text("▣  "+loot.optString("rarity").uppercase(),color=Gold)
+                                                Text(loot.optString("name")+"  ×"+loot.optInt("quantity"),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                                                Text(loot.optString("description"),color=Muted)
+                                                val equipped=loot.optBoolean("equipped")
+                                                GameButton(if(equipped)"Unequip" else "Equip",{mutate("inventory/"+loot.optInt("id")+(if(equipped)"/unequip" else "/equip"))},loot.optBoolean("equippable")&&!writing&&!busy)
+                                            } }
+                                        }
+                                        "health" -> {
+                                            item { Heading("RECOVERY CHAMBER","Fuel, rest and hydration") }
+                                            item { PanelCard {
+                                                val water=current.obj("hydration")
+                                                Meter("Water (mL)",water.optInt("consumedMl"),water.optInt("targetMl"),motion)
+                                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                    Button(onClick={mutate("health/water",payload("amount_ml" to 250))},enabled=!busy&&!writing,modifier=Modifier.weight(1f)){Text("+250 mL")}
+                                                    Button(onClick={mutate("health/water",payload("amount_ml" to 500))},enabled=!busy&&!writing,modifier=Modifier.weight(1f)){Text("+500 mL")}
+                                                }
+                                                Text("Log what you actually drink; rest and hydration are not competitive.",color=Muted,fontSize=12.sp)
+                                            } }
+                                            item { PanelCard { var steps by remember { mutableStateOf("") }; Text("Steps today",fontWeight=FontWeight.Bold); NumberField("Actual steps",steps,{steps=it});GameButton("Save step total",{mutate("health/steps",payload("steps" to steps.toIntOrNull()))},steps.toIntOrNull()?.let{it in 0..200000}==true&&!writing&&!busy) } }
+                                            item { PanelCard {
+                                                val n=current.obj("nutrition"); Text("Energy logged: "+n.optInt("calories")+" kcal",fontWeight=FontWeight.Bold)
+                                                var name by remember { mutableStateOf("") };var calories by remember { mutableStateOf("") }
+                                                OutlinedTextField(name,{name=it},label={Text("Food eaten")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                                                NumberField("Calories",calories,{calories=it})
+                                                GameButton("Log food",{mutate("health/food",payload("name" to name,"calories" to calories.toIntOrNull()))},name.isNotBlank()&&calories.toIntOrNull()?.let{it in 1..10000}==true&&!writing&&!busy)
+                                                GameButton("Open meal planner",{navigate(extras[3])})
+                                            } }
+                                            item { PanelCard {
+                                                var weight by remember { mutableStateOf("") };var height by remember { mutableStateOf("") }
+                                                Text("Body measurements",fontWeight=FontWeight.Bold)
+                                                NumberField("Weight (kg)",weight,{weight=it},true);NumberField("Height (cm, optional)",height,{height=it},true)
+                                                GameButton("Save measurement",{mutate("health/measurements",payload("measured_at" to current.optString("today"),"weight_kg" to weight.toDoubleOrNull(),"height_cm" to height.toDoubleOrNull()))},weight.toDoubleOrNull()?.let{it in 1.0..600.0}==true&&!writing&&!busy)
+                                            } }
+                                        }
+                                        "meals" -> {
+                                            val plan=current.obj("plan")
+                                            item { Heading("PROVISIONS","Filipino meal planner");Text(plan.optString("date")+"  •  "+plan.obj("totals").optInt("calories")+" kcal planned",color=Muted) }
+                                            item { MealPicker(current.rows("foods"),!writing&&!busy){food,meal,servings->mutate("meals/items",payload("date" to plan.optString("date"),"food_id" to food,"meal" to meal,"servings" to servings))} }
+                                            listOf("breakfast","lunch","dinner","snack").forEach { meal ->
+                                                item { PanelCard {
+                                                    Text(meal.uppercase(),color=Cyan)
+                                                    val entries=plan.obj("meals").obj(meal).rows("items")
+                                                    if(entries.isEmpty())Text("Nothing planned.",color=Muted)
+                                                    entries.forEach { entry -> Row(verticalAlignment=Alignment.CenterVertically) { Text(entry.optString("name")+" • "+entry.optInt("calories")+" kcal",Modifier.weight(1f),fontSize=14.sp);TextButton(onClick={mutate("meals/items/"+entry.optInt("id"),method="DELETE")},enabled=!writing&&!busy){Text("Remove")} } }
+                                                } }
+                                            }
+                                            item { GameButton(if(plan.isNull("loggedAt"))"Record planned meals as eaten" else "Plan already recorded",{mutate("meals/log",payload("date" to plan.optString("date")))},plan.isNull("loggedAt")&&!writing&&!busy) }
+                                        }
+                                        "achievements" -> {
+                                            item { Heading("HALL OF LEGENDS","Achievements") }
+                                            items(current.rows("achievements")) { a -> PanelCard { Text(if(a.optBoolean("unlocked"))"✦  UNLOCKED" else "◇  LOCKED",color=if(a.optBoolean("unlocked"))Gold else Muted);Text(a.optString("name"),fontSize=20.sp,fontWeight=FontWeight.Bold);Text(a.optString("description"),color=Muted) } }
+                                        }
+                                        "calendar/agenda" -> {
+                                            item { Heading("MISSION SCHEDULE","Today's agenda") }
+                                            if(current.rows("items").isEmpty())item{Text("No agenda items for today.",color=Muted)}
+                                            items(current.rows("items")){ item->PanelCard{Text(item.optString("title",item.optString("name","Scheduled activity")),fontWeight=FontWeight.Bold);Text(item.optString("type"),color=Muted)} }
+                                            item {GameButton("Full calendar on web",{web("/calendar")})}
+                                        }
+                                        else -> if(screen.path.startsWith("workouts/")) {
+                                            val workout=current.obj("workout")
+                                            val id=workout.optInt("id")
+                                            val completed=workout.optString("status")=="completed"
+                                            item { Heading("LIVE MISSION",workout.optString("name","Training"));Text(workout.optString("status").uppercase(),color=Gold) }
+                                            if(workout.optString("status")=="planned")item{GameButton("Start mission",{mutate("workouts/$id/start")},!writing&&!busy)}
+                                            val exercises=workout.rows("workout_exercises")
+                                            items(exercises) { ex ->
+                                                PanelCard {
+                                                    val exercise=ex.obj("exercise")
+                                                    Text(exercise.optString("name","Exercise"),fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                                    val timed=exercise.optString("exercise_type") in listOf("cardio","mobility","stretching")
+                                                    val sets=ex.rows("workout_sets")
+                                                    Meter("Sets completed",sets.count{it.optBoolean("is_completed")||it.optInt("is_completed")==1},sets.size,motion)
+                                                    sets.forEach { set ->
+                                                        val done=set.optBoolean("is_completed")||set.optInt("is_completed")==1
+                                                        key(set.optInt("id")) {
+                                                            SetEntry(set,timed,!done&&!completed&&workout.optString("status")=="in_progress"&&!busy&&!writing){ body ->
+                                                                mutate("workouts/$id/sets/"+set.optInt("id")+"/complete",body,announce="SET RECORDED")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            val allSets=exercises.flatMap{it.rows("workout_sets")}
+                                            val allDone=allSets.isNotEmpty()&&allSets.all{it.optBoolean("is_completed")||it.optInt("is_completed")==1}
+                                            item { GameButton(if(completed)"Mission cleared" else "Complete mission",{mutate("workouts/$id/complete",next=tabs[2],announce="MISSION CLEARED")},allDone&&!completed&&!writing&&!busy) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    NavigationBar(containerColor=Panel) {
+                        tabs.forEach { tab ->
+                            val selected=screen==tab || (tab.path=="workouts"&&screen.path.startsWith("workouts/")) || (tab.path=="more"&&screen in extras)
+                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF243955),selectedTextColor=Cyan,unselectedTextColor=Muted))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if(reward.isNotBlank()) AlertDialog(onDismissRequest={reward=""},title={Text("SYSTEM NOTIFICATION",color=Cyan,fontSize=15.sp)},text={Text(reward,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Gold)},confirmButton={TextButton(onClick={reward=""}){Text("Continue")}})
+}
+
+@Composable private fun Login(busy:Boolean,error:String,onWeb:(String)->Unit,submit:(String,String)->Unit){
+    var email by remember{mutableStateOf("")}; var password by remember{mutableStateOf("")}
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        item { Spacer(Modifier.height(12.dp));Heading("FITBAKES / AWAKENING","Become your own legend."); HunterArt("E",ValueAnimator.areAnimatorsEnabled());Text("Sign in using your existing web account. All progress is shared.",color=Muted) }
+        item { OutlinedTextField(email,{email=it},label={Text("Email")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),singleLine=true,modifier=Modifier.fillMaxWidth()) }
+        item { OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,modifier=Modifier.fillMaxWidth()) }
+        if(error.isNotBlank())item{Text(error,color=Gold)}
+        item { GameButton(if(busy)"Authenticating…" else "Enter the system",{submit(email,password)},!busy&&email.isNotBlank()&&password.isNotBlank());TextButton(onClick={onWeb("/register")}){Text("Create an account on the web")};TextButton(onClick={onWeb("/forgot-password")}){Text("Reset password")} }
+    }
+}
+@Composable private fun Heading(kicker:String,title:String){
+    Text(kicker,color=Cyan,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
+    Text(title,color=White,fontSize=26.sp,fontWeight=FontWeight.Bold)
+}
+@Composable private fun PanelCard(content:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(Panel,Color(0xFF101528)))).border(1.dp,Rim,RoundedCornerShape(18.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+}
+@Composable private fun GameButton(label:String,onClick:()->Unit,enabled:Boolean=true){
+    Button(onClick=onClick,enabled=enabled,shape=RoundedCornerShape(9.dp),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=Cyan,contentColor=Ink,disabledContainerColor=Rim,disabledContentColor=Muted)){Text(label,fontWeight=FontWeight.SemiBold)}
+}
+@Composable private fun Meter(label:String,current:Int,total:Int,motion:Boolean){
+    val fraction=progressFraction(current,total)
+    val value by animateFloatAsState(targetValue=fraction,animationSpec=if(motion)tween(650) else snap(),label="meter")
+    Row(Modifier.fillMaxWidth()){Text(label,color=Muted,fontSize=13.sp,modifier=Modifier.weight(1f));Text("$current / $total",color=White,fontSize=13.sp)}
+    LinearProgressIndicator(progress={value},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(5.dp)),color=Cyan,trackColor=Rim)
+}
+@Composable private fun Hero(data:JSONObject,motion:Boolean){
+    val hunter=data.obj("hunter");val rank=hunter.optString("rank","?")
+    PanelCard{
+        Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("PLAYER / "+hunter.optString("name","Hunter"),color=Muted,fontSize=12.sp);Text("LEVEL "+hunter.optInt("level"),color=White,fontSize=34.sp,fontWeight=FontWeight.Black)};Text("$rank RANK",color=Gold,fontWeight=FontWeight.Bold,fontSize=18.sp)}
+        HunterArt(rank,motion)
+        if(!hunter.isNull("title"))Text(hunter.optString("title"),color=Violet,fontSize=14.sp)
+        Meter("Experience",hunter.optInt("currentXp"),hunter.optInt("requiredXp"),motion)
+    }
+}
+@Composable private fun rotation(motion:Boolean):Float{
+    if(!motion)return 0f
+    val transition=rememberInfiniteTransition(label="runes")
+    val angle by transition.animateFloat(0f,360f,infiniteRepeatable(tween(14000,easing=LinearEasing)),label="orbit")
+    return angle
+}
+@Composable private fun HunterArt(rank:String,motion:Boolean){
+    val angle=rotation(motion)
+    val aura=when(rank.uppercase()){"S"->Gold;"A","B"->Violet;else->Cyan}
+    Canvas(Modifier.fillMaxWidth().height(244.dp)){
+        val cx=size.width/2;val cy=size.height*.51f;val r=min(size.width,size.height)*.43f
+        drawCircle(Brush.radialGradient(listOf(aura.copy(alpha=.26f),Color.Transparent),center=Offset(cx,cy),radius=r*1.25f),r*1.25f,Offset(cx,cy))
+        drawCircle(aura.copy(alpha=.17f),r,Offset(cx,cy),style=Stroke(1.5f))
+        rotate(angle,Offset(cx,cy)){
+            for(i in 0..11){val a=i*PI/6;val p=Offset(cx+cos(a).toFloat()*r,cy+sin(a).toFloat()*r);drawCircle(aura.copy(alpha=.75f),if(i%3==0)4f else 2f,p)}
+            val sigil=Path().apply{moveTo(cx,cy-r*.82f);lineTo(cx+r*.82f,cy);lineTo(cx,cy+r*.82f);lineTo(cx-r*.82f,cy);close()}
+            drawPath(sigil,aura.copy(alpha=.23f),style=Stroke(1.7f))
+        }
+        drawOval(aura.copy(alpha=.22f),topLeft=Offset(cx-r*.75f,cy+r*.76f),size=androidx.compose.ui.geometry.Size(r*1.5f,r*.24f),style=Stroke(2f))
+        val silhouette=Path().apply{
+            moveTo(cx-r*.19f,cy-r*.41f);lineTo(cx-r*.47f,cy-r*.22f);lineTo(cx-r*.72f,cy+r*.54f);lineTo(cx-r*.34f,cy+r*.39f);lineTo(cx-r*.27f,cy+r*.76f);lineTo(cx-r*.06f,cy+r*.76f);lineTo(cx,cy+r*.23f);lineTo(cx+r*.06f,cy+r*.76f);lineTo(cx+r*.27f,cy+r*.76f);lineTo(cx+r*.34f,cy+r*.39f);lineTo(cx+r*.72f,cy+r*.54f);lineTo(cx+r*.47f,cy-r*.22f);lineTo(cx+r*.19f,cy-r*.41f);close()
+        }
+        drawPath(silhouette,Brush.verticalGradient(listOf(Color(0xFF354A75),Color(0xFF0B1023)),cy-r*.5f,cy+r*.8f))
+        drawPath(silhouette,aura.copy(alpha=.8f),style=Stroke(1.6f))
+        val hood=Path().apply{moveTo(cx,cy-r*.73f);lineTo(cx+r*.24f,cy-r*.48f);lineTo(cx+r*.16f,cy-r*.23f);lineTo(cx-r*.16f,cy-r*.23f);lineTo(cx-r*.24f,cy-r*.48f);close()}
+        drawPath(hood,Ink);drawPath(hood,aura,style=Stroke(2f))
+        drawLine(aura,Offset(cx-r*.12f,cy-r*.44f),Offset(cx-r*.03f,cy-r*.42f),3f)
+        drawLine(aura,Offset(cx+r*.03f,cy-r*.42f),Offset(cx+r*.12f,cy-r*.44f),3f)
+        val core=Path().apply{moveTo(cx,cy-r*.16f);lineTo(cx+r*.11f,cy);lineTo(cx,cy+r*.16f);lineTo(cx-r*.11f,cy);close()}
+        drawPath(core,aura)
+    }
+}
+@Composable private fun GateArt(rank:String,motion:Boolean){
+    val angle=rotation(motion);val tone=if(rank=="S")Gold else Violet
+    Canvas(Modifier.fillMaxWidth().height(115.dp)){
+        val c=Offset(size.width/2,size.height/2);val r=size.height*.42f
+        drawCircle(Brush.radialGradient(listOf(tone.copy(alpha=.38f),Color.Transparent),c,r*1.3f),r*1.3f,c)
+        drawCircle(tone,r,c,style=Stroke(2f))
+        rotate(angle,c){for(i in 0..5){val a=i*PI/3;drawCircle(Cyan,3f,Offset(c.x+cos(a).toFloat()*r,c.y+sin(a).toFloat()*r))}}
+        drawCircle(tone.copy(alpha=.4f),r*.7f,c,style=Stroke(3f))
+    }
+}
+@Composable private fun NumberField(label:String,value:String,change:(String)->Unit,decimal:Boolean=false){
+    OutlinedTextField(value,change,label={Text(label)},keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Number),modifier=Modifier.fillMaxWidth(),singleLine=true)
+}
+@Composable private fun NewWorkout(exercises:List<JSONObject>,enabled:Boolean,create:(Int,String,Int)->Unit){
+    PanelCard{
+        var query by remember{mutableStateOf("")};var selection by remember{mutableStateOf<JSONObject?>(null)};var sets by remember{mutableStateOf("3")}
+        Text("CREATE MISSION",color=Cyan,fontWeight=FontWeight.Bold)
+        OutlinedTextField(query,{query=it;selection=null},label={Text("Search exercise")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        if(selection==null&&query.isNotBlank())exercises.filter{it.optString("name").contains(query,true)}.take(6).forEach{ ex->TextButton(onClick={selection=ex;query=ex.optString("name")}){Text(ex.optString("name"))} }
+        if(selection!=null)Text("Selected: "+selection?.optString("name"),color=Gold)
+        NumberField("Sets (1–10)",sets,{sets=it})
+        GameButton("Create and start",{selection?.let{create(it.optInt("id"),it.optString("name")+" mission",sets.toIntOrNull()?:3)}},enabled&&selection!=null&&sets.toIntOrNull()?.let{it in 1..10}==true)
+    }
+}
+@Composable private fun SetEntry(set:JSONObject,timed:Boolean,enabled:Boolean,submit:(JSONObject)->Unit){
+    val done=set.optBoolean("is_completed")||set.optInt("is_completed")==1
+    var primary by remember{mutableStateOf("")};var weight by remember{mutableStateOf("")}
+    Text("SET "+set.optInt("set_number")+(if(done)" • CLEARED" else ""),color=if(done)Gold else Cyan,fontWeight=FontWeight.Bold)
+    if(done){Text("Recorded on server",color=Muted);return}
+    NumberField(if(timed)"Seconds performed" else "Repetitions performed",primary,{primary=it})
+    if(!timed)NumberField("Weight (kg, optional)",weight,{weight=it},true)
+    GameButton("Record completed set",{
+        submit(payload((if(timed)"duration_seconds" else "reps") to primary.toIntOrNull(),"weight" to weight.toDoubleOrNull(),"idempotency_key" to UUID.randomUUID().toString()))
+    },enabled&&primary.toIntOrNull()?.let{it in 1..(if(timed)86400 else 999)}==true)
+}
+@Composable private fun MealPicker(foods:List<JSONObject>,enabled:Boolean,add:(Int,String,Double)->Unit){
+    PanelCard{
+        var query by remember{mutableStateOf("")};var food by remember{mutableStateOf<JSONObject?>(null)};var meal by remember{mutableStateOf("breakfast")};var servings by remember{mutableStateOf("1")}
+        Text("PLAN FOOD",color=Cyan,fontWeight=FontWeight.Bold)
+        OutlinedTextField(query,{query=it;food=null},label={Text("Search Filipino foods")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        if(food==null&&query.isNotBlank())foods.filter{it.optString("name").contains(query,true)}.take(6).forEach{ item->TextButton(onClick={food=item;query=item.optString("name")}){Text(item.optString("name"))} }
+        if(food!=null)Text(food?.optString("servingLabel").orEmpty()+" • "+food?.optInt("calories")+" kcal / serving",color=Muted)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){listOf("breakfast","lunch","dinner","snack").forEach{ m->TextButton(onClick={meal=m},contentPadding=PaddingValues(4.dp)){Text(m.take(1).uppercase()+m.drop(1),fontSize=11.sp,color=if(meal==m)Gold else Muted)} }}
+        NumberField("Servings",servings,{servings=it},true)
+        GameButton("Add to plan",{food?.let{add(it.optInt("id"),meal,servings.toDoubleOrNull()?:1.0)}},enabled&&food!=null&&servings.toDoubleOrNull()?.let{it in .25..20.0}==true)
+    }
+}
+
+private suspend fun checkRelease():String=withContext(Dispatchers.IO){
+    runCatching{
+        val connection=URL("https://api.github.com/repos/baconene/fitness/releases/latest").openConnection() as HttpURLConnection
+        try{
+            connection.connectTimeout=8000;connection.readTimeout=8000;connection.instanceFollowRedirects=false
+            connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("User-Agent","FitbakesAndroid")
+            if(connection.responseCode!=200)return@runCatching ""
+            val release=JSONObject(connection.inputStream.bufferedReader().use{it.readText()})
+            val code=Regex("^android-([0-9]+)$").matchEntire(release.optString("tag_name"))?.groupValues?.get(1)?.toIntOrNull()?:0
+            if(!BuildConfig.DEBUG&&code<=BuildConfig.VERSION_CODE)return@runCatching ""
+            release.rows("assets").firstOrNull{it.optString("name")=="fitbakes.apk"}?.optString("browser_download_url")?.takeIf{it.startsWith("https://github.com/baconene/fitness/releases/download/")}?: ""
+        }finally{connection.disconnect()}
+    }.getOrDefault("")
+}

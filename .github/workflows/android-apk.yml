@@ -9,7 +9,20 @@ concurrency:
   group: fitbakes-android-main
   cancel-in-progress: true
 jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, pdo_sqlite, sqlite3
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test --filter='NativeMobileApiTest|HunterDashboardTest'
   build:
+    needs: api-tests
     runs-on: ubuntu-latest
     env:
       FITBAKES_BUILD_NUMBER: ${{ github.run_number }}
@@ -48,12 +61,12 @@ jobs:
             export FITBAKES_KEYSTORE="$RUNNER_TEMP/fitbakes.jks"
             printf '%s' "$FITBAKES_KEYSTORE_B64" | base64 --decode > "$FITBAKES_KEYSTORE"
             chmod 600 "$FITBAKES_KEYSTORE"
-            gradle -p android :app:assembleRelease :app:lintRelease
+            gradle -p android :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
             cp android/app/build/outputs/apk/release/app-release.apk dist/fitbakes.apk
             echo "RELEASE_TAG=android-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PREVIEW=false" >> "$GITHUB_ENV"
           else
-            gradle -p android :app:assembleDebug :app:lintDebug
+            gradle -p android :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
             cp android/app/build/outputs/apk/debug/app-debug.apk dist/fitbakes-preview.apk
             echo "RELEASE_TAG=android-preview-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PREVIEW=true" >> "$GITHUB_ENV"

@@ -87,6 +87,7 @@ class DashboardController extends Controller
         }
 
         $this->refreshDerivedState($user);
+        $this->questGenerationService->synchronizeProgress($user);
 
         return response()->json([
             'hunter' => $this->hunter($profile),
@@ -307,6 +308,8 @@ class DashboardController extends Controller
             ->with(['questTemplate', 'progress'])
             ->get()
             ->map(fn ($quest) => [
+                'id' => $quest->id,
+                'status' => $quest->status,
                 'name' => $quest->questTemplate?->name ?? 'Quest',
                 'current' => (int) ($quest->progress?->current_value ?? 0),
                 'target' => (int) ($quest->questTemplate?->target_value ?? 1),
