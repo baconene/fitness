@@ -48,6 +48,8 @@ class MobileResponse
                 : response()->json(['ok' => true, 'path' => parse_url($response->getTargetUrl(), PHP_URL_PATH)]);
         }
 
-        return $response->header('Cache-Control', 'no-store');
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 }

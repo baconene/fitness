@@ -21,6 +21,7 @@ class ApiError(val status: Int, message: String) : IOException(message)
 class NativeApi {
     suspend fun request(path: String, token: String = "", body: JSONObject? = null, method: String = if (body == null) "GET" else "POST"): JSONObject =
         withContext(Dispatchers.IO) {
+            require(BuildConfig.BASE_URL.startsWith("https://"))
             require(path.matches(Regex("[A-Za-z0-9/_?=.&-]+")) && !path.contains(".."))
             val connection = URL(BuildConfig.BASE_URL + "/api/mobile/v1/" + path).openConnection() as HttpURLConnection
             try {
@@ -52,7 +53,7 @@ class NativeApi {
                 val data = runCatching { JSONObject(raw) }.getOrNull()
                 if (status !in 200..299) {
                     val errors = data?.optJSONObject("errors")
-                    val first = errors?.keys()?.asSequence()?.firstOrNull()?.let { errors.optJSONArray(it)?.optString(0) }
+                    val first = errors?.keys()?.asSequence()?.firstOrNull()?.let { errors?.optJSONArray(it)?.optString(0) }
                     throw ApiError(status, first ?: when (status) {
                         401 -> "Please sign in again."
                         403 -> "This action is not available for your account."

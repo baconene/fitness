@@ -8,12 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -177,7 +175,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("FITBAKES / SYSTEM", color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                        Text(if (busy || writing) "Synchronizing…" else if (notice.isNotBlank()) "Connection / action notice" else "LARAVEL CONNECTED", color = Muted, fontSize = 11.sp)
+                        Text(if (busy || writing) "Synchronizing…" else if (notice.isNotBlank()) "Connection / action notice" else if (data != null) "LARAVEL CONNECTED" else "SYSTEM READY", color = Muted, fontSize = 11.sp)
                     }
                     TextButton(onClick = { refresh++ }, enabled = !writing && !busy) { Text("Refresh") }
                 }
