@@ -17,6 +17,9 @@ android {
         versionName "2.0.${buildNumber}"
         buildConfigField 'String', 'BASE_URL', '"' + server.replaceAll('/+$', '') + '"'
     }
+    sourceSets {
+        main.assets.srcDirs += [rootProject.file('../public/images/exercises'), layout.buildDirectory.dir('generated/exerciseGuidance').get().asFile]
+    }
     buildFeatures { buildConfig true; compose true }
     signingConfigs {
         if (keyFile) {
@@ -47,6 +50,18 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'io.coil-kt:coil-gif:2.7.0'
     testImplementation 'junit:junit:4.13.2'
     debugImplementation 'androidx.compose.ui:ui-tooling'
 }
+
+tasks.register('generateExerciseGuidance', Exec) {
+    workingDir rootProject.file('..')
+    inputs.dir rootProject.file('../resources/js/Support')
+    inputs.dir rootProject.file('../public/images/exercises')
+    inputs.file rootProject.file('../android/scripts/exercise-guidance.mjs')
+    outputs.dir layout.buildDirectory.dir('generated/exerciseGuidance')
+    commandLine 'node', 'android/scripts/exercise-guidance.mjs', layout.buildDirectory.dir('generated/exerciseGuidance').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('generateExerciseGuidance') }
