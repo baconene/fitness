@@ -94,9 +94,36 @@ class DashboardController extends Controller
             'stats' => $this->stats($profile),
             'health' => $this->health($user),
             'todayWorkout' => $this->workoutPayload($this->todayWorkout($user)),
+            'training' => $this->mobileTraining($user),
             'dailyQuests' => $this->dailyQuests($user),
             'weeklyProgress' => $this->weeklyProgress($user),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    /** @return array{mode: string, id: ?int, name: string, completedSets: int, totalSets: int} */
+    private function mobileTraining(User $user): array
+    {
+        $workout = $user->workouts()->where('status', 'in_progress')->orderByDesc('started_at')->first();
+        $mode = 'resume';
+
+        if (! $workout) {
+            $workout = $user->workouts()->whereIn('status', ['planned', 'paused'])
+                ->whereDate('scheduled_date', now($user->timezone())->toDateString())
+                ->whereHas('workoutSets')->orderBy('id')->first();
+            $mode = 'start';
+        }
+
+        if (! $workout) {
+            return ['mode' => 'choose', 'id' => null, 'name' => 'Choose a workout or take a recovery day.', 'completedSets' => 0, 'totalSets' => 0];
+        }
+
+        return [
+            'mode' => $mode,
+            'id' => $workout->id,
+            'name' => $workout->name,
+            'completedSets' => $workout->workoutSets()->where('is_completed', true)->count(),
+            'totalSets' => $workout->workoutSets()->count(),
+        ];
     }
 
     /**

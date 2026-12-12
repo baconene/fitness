@@ -10,4 +10,6 @@ API contract: /api/mobile/v1/login {email,password} returns token, onboardingReq
 
 CI runs Laravel mobile contract/dashboard tests, Android unit tests and lint before publishing APK. Production signing requires persistent Actions secrets FITBAKES_KEYSTORE_B64, FITBAKES_KEYSTORE_PASSWORD, FITBAKES_KEY_ALIAS, FITBAKES_KEY_PASSWORD. Without secrets the preview uses a separate debug package. Android asks the user before sideloading a newer signed release. Keep signing material private.
 
-Seven agent role configurations are in .claude/agents. Device QA, live API verification and production deployment are separate from CI checks.
+Eight agent role configurations are in .claude/agents. Device QA, live API verification and production deployment are separate from CI checks.
+
+Training-first loop: Home uses server-selected training action (resume active across dates, start today's planned/paused workout, or choose). Train shows active first, planned next, a multi-exercise builder, then completed history. Live view shows the next unlogged set, optional rest timer, server-confirmed inline feedback and completed workout summary. Other RPG features are optional.

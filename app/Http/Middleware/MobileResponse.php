@@ -13,7 +13,7 @@ class MobileResponse
     private const PROPS = [
         'native.quests' => ['quests', 'activeCount', 'completedCount', 'today'],
         'native.workouts' => ['workouts', 'exercises', 'activeWorkout'],
-        'native.live' => ['workout', 'hunter', 'currentExerciseIndex', 'exerciseOptions'],
+        'native.live' => ['workout', 'hunter', 'currentExerciseIndex', 'exerciseOptions', 'mission', 'missionRewards', 'targetMuscles'],
         'native.hunter' => ['hunter', 'skills', 'titles', 'ledger'],
         'native.inventory' => ['items'],
         'native.gates' => ['dungeons', 'activeRun', 'runs', 'bosses', 'encounter'],

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\HunterRank;
 use App\Models\User;
+use App\Models\Exercise;
+use App\Models\ExerciseCategory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
@@ -22,6 +24,32 @@ class NativeMobileApiTest extends TestCase
         ])->stats()->create();
 
         return $user;
+    }
+
+    public function test_training_priority_and_shared_workout_completion(): void
+    {
+        $user = $this->hunter('Training hunter');
+        $token = $user->createToken('test', ['mobile'])->plainTextToken;
+        $this->withToken($token)->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'choose');
+        $category = ExerciseCategory::create(['name' => 'Chest', 'slug' => 'chest', 'muscle_group' => 'chest']);
+        $exercise = Exercise::create([
+            'exercise_category_id' => $category->id, 'name' => 'Push Up', 'slug' => 'push-up',
+            'exercise_type' => 'bodyweight', 'difficulty' => 'beginner', 'primary_muscle' => ['Chest'],
+            'xp_base_value' => 20, 'is_active' => true,
+        ]);
+        $this->postJson('/api/mobile/v1/workouts', [
+            'name' => 'Quick training', 'exercises' => [['exercise_id' => $exercise->id, 'sets' => 1]],
+        ])->assertOk();
+        $workout = $user->workouts()->firstOrFail();
+        $set = $workout->workoutSets()->firstOrFail();
+        $this->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'resume')
+            ->assertJsonPath('training.id', $workout->id);
+        $this->postJson("/api/mobile/v1/workouts/{$workout->id}/sets/{$set->id}/complete", ['reps' => 10])->assertOk();
+        $this->postJson("/api/mobile/v1/workouts/{$workout->id}/complete")->assertOk();
+        $this->getJson("/api/mobile/v1/workouts/{$workout->id}/live")->assertOk()->assertJsonPath('workout.status', 'completed');
+        $this->assertDatabaseHas('workout_sets', ['id' => $set->id, 'reps_completed' => 10, 'is_completed' => true]);
+        $this->assertDatabaseHas('workouts', ['id' => $workout->id, 'user_id' => $user->id, 'status' => 'completed']);
+        $this->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'choose');
     }
 
     public function test_login_and_revocation(): void

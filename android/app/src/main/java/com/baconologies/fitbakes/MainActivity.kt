@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class Screen(val label: String, val path: String, val glyph: String)
-private val lobby = Screen("Lobby", "status", "◇")
+private val lobby = Screen("Home", "status", "◇")
 private val tabs = listOf(lobby, Screen("Quests", "quests", "✦"), Screen("Train", "workouts", "⚔"), Screen("Gates", "gates", "◎"), Screen("More", "more", "▦"))
 private val extras = listOf(Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"))
 
@@ -95,20 +96,32 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     var onboarding by remember { mutableStateOf(false) }
     var lastLevel by remember(token) { mutableIntStateOf(0) }
     var reward by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf("") }
+    var restUntil by remember { mutableLongStateOf(0L) }
+    var restRemaining by remember { mutableIntStateOf(0) }
+    LaunchedEffect(restUntil) {
+        while (restUntil > 0) {
+            restRemaining = ((restUntil - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0).toInt()
+            if (restRemaining == 0) { restUntil = 0; break }
+            delay(250)
+        }
+        if (restUntil == 0L) restRemaining = 0
+    }
+    LaunchedEffect(feedback) { if (feedback.isNotBlank()) { delay(4000); feedback = "" } }
     var update by remember { mutableStateOf("") }
     var lastUpdateCheck by remember { mutableLongStateOf(0L) }
     val motion = ValueAnimator.areAnimatorsEnabled()
-    fun resetSession() { vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; lastLevel = 0 }
+    fun resetSession() { vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; feedback = ""; restUntil = 0; lastLevel = 0 }
     fun navigate(next: Screen) {
         if (writing) return
-        if (next != screen) { screen = next; data = null; notice = ""; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        if (next != screen) { screen = next; data = null; notice = ""; restUntil = 0; feedback = ""; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
     fun failure(e: Exception) {
         if (e is ApiError && e.status == 401) resetSession()
         if (e is ApiError && e.status == 409) onboarding = true
         notice = if (e is ApiError) e.message ?: "Request failed." else "Connection or server error. Check your internet and refresh. A failed save may already have reached the server."
     }
-    fun mutate(path: String, body: JSONObject = JSONObject(), method: String = "POST", next: Screen? = null, announce: String = "Saved to the system") {
+    fun mutate(path: String, body: JSONObject = JSONObject(), method: String = "POST", next: Screen? = null, announce: String = "Saved to the system", restSeconds: Int = 0) {
         if (writing || busy || token.isBlank()) return
         writing = true; notice = ""
         val auth = token
@@ -117,9 +130,18 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 val result = api.request(path, auth, body, method)
                 if (auth != token) return@launch
                 val xp = result.optInt("xpAwarded")
-                reward = if (xp > 0) "+$xp XP  ·  SET RECORDED" else announce
+                if (path.contains("/sets/")) {
+                    feedback = if (xp > 0) "Set saved · +$xp XP" else "Set saved"
+                    if (restSeconds > 0) restUntil = android.os.SystemClock.elapsedRealtime() + restSeconds.coerceIn(0, 1800)*1000L
+                } else if (path.endsWith("/complete") || path.endsWith("/claim")) {
+                    reward = if (path.endsWith("/complete")) "" else announce
+                    restUntil = 0
+                } else {
+                    feedback = announce
+                }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 val route = result.optString("path")
+                if (path.endsWith("/complete") && !path.contains("/sets/")) restUntil = 0
                 val workoutRoute = Regex("^/workouts/([0-9]+)/live$").matchEntire(route)
                 if (next != null) { screen = next; data = null }
                 else if (path == "workouts" || path.endsWith("/start")) {
@@ -137,9 +159,9 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
         try {
             val result = api.request(screen.path, token)
             data = result; notice = ""; onboarding = false
-            if (screen == lobby) {
+            if (screen == lobby || screen.path.startsWith("workouts/")) {
                 val level = result.obj("hunter").optInt("level")
-                if (lastLevel > 0 && level > lastLevel) reward = "AWAKENING  ·  LEVEL $level"
+                if (lastLevel > 0 && level > lastLevel) { if (screen == lobby) reward = "AWAKENING  ·  LEVEL $level" else feedback = "LEVEL UP · Level $level" }
                 lastLevel = level
             }
         } catch (e: CancellationException) { throw e }
@@ -183,6 +205,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 if (update.isNotBlank()) {
                     TextButton(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
                 }
+                if (feedback.isNotBlank()) Text(feedback, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp))
                 if (notice.isNotBlank()) {
                     Text(notice, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 }
@@ -212,23 +235,32 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp,end = 18.dp,top = 8.dp,bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     when (screen.path) {
                                         "status" -> {
-                                            item { Hero(current, motion) }
                                             item {
-                                                val w = current.obj("todayWorkout")
+                                                val training = current.obj("training")
+                                                val id = training.optInt("id")
+                                                val mode = training.optString("mode","choose")
                                                 PanelCard {
-                                                    Heading("DAILY MISSION",w.optString("name","Training"))
-                                                    Text(w.optString("focus","Recovery"),color=Muted)
-                                                    GameButton("Enter training grounds", { navigate(tabs[2]) })
+                                                    Heading("YOUR NEXT ACTION", if(mode=="resume") "Continue workout" else if(mode=="start") "Today's workout" else "Ready to train?")
+                                                    Text(training.optString("name","Choose a workout or take a recovery day."),color=Muted)
+                                                    if(id>0) Meter("Sets",training.optInt("completedSets"),training.optInt("totalSets"),motion)
+                                                    GameButton(if(mode=="resume") "Resume workout" else "Start workout", {
+                                                        if(mode=="resume" && id>0) navigate(Screen("Workout","workouts/$id/live","⚔"))
+                                                        else if(mode=="start" && id>0) mutate("workouts/$id/start")
+                                                        else navigate(tabs[2])
+                                                    },!writing&&!busy)
+                                                    TextButton(onClick={navigate(tabs[2])}){Text("Choose another workout")}
+                                                    TextButton(onClick={navigate(extras[2])}){Text("Recovery & nutrition")}
                                                 }
                                             }
+                                            item { Hero(current, motion) }
                                             item {
                                                 val week = current.obj("weeklyProgress")
                                                 val water = current.obj("health").obj("water")
                                                 PanelCard {
-                                                    Heading("VITALS","Daily progress")
-                                                    Meter("Weekly missions",week.optInt("workoutsCompleted"),week.optInt("workoutsTarget"),motion)
+                                                    Heading("YOUR PROGRESS","Weekly activity")
+                                                    Meter("Workouts",week.optInt("workoutsCompleted"),week.optInt("workoutsTarget"),motion)
                                                     Meter("Water logged (mL)",water.optInt("consumedMl"),water.optInt("targetMl"),motion)
-                                                    GameButton("Recovery & nutrition", { navigate(extras[2]) })
+                                                    GameButton("View quests", { navigate(tabs[1]) })
                                                 }
                                             }
                                             item { PanelCard { Heading("ATTRIBUTES","Hunter build"); current.obj("stats").rows("attributes").forEach { Text(it.optString("name")+"  •  "+it.optInt("value"),color=White) }; GameButton("Open skill tree", { navigate(extras[0]) }) } }
@@ -250,22 +282,34 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             }
                                         }
                                         "workouts" -> {
-                                            item { Heading("TRAINING GROUNDS","Choose your mission") }
-                                            item { NewWorkout(current.rows("exercises"),!writing&&!busy) { exercise, name, sets ->
-                                                mutate("workouts",payload("name" to name,"exercises" to JSONArray().put(payload("exercise_id" to exercise,"sets" to sets))))
-                                            } }
+                                            val active = current.optJSONObject("activeWorkout")
                                             val workouts = current.obj("workouts").rows("data")
-                                            if(workouts.isEmpty()) item { Text("No workouts yet. Create a mission above.",color=Muted) }
-                                            items(workouts) { w -> PanelCard {
-                                                val id=w.optInt("id"); val state=w.optString("status")
-                                                Text(state.uppercase(),color=Cyan,fontSize=11.sp)
+                                            item { Heading("TRAIN","What are you training today?") }
+                                            if(active!=null) item { PanelCard {
+                                                Text("IN PROGRESS",color=Gold,fontWeight=FontWeight.Bold)
+                                                Text(active.optString("name"),fontSize=22.sp,fontWeight=FontWeight.Bold)
+                                                GameButton("Resume workout",{navigate(Screen("Workout","workouts/"+active.optInt("id")+"/live","⚔"))},!writing&&!busy)
+                                                Text("Finish or return to your current workout before creating another.",color=Muted,fontSize=13.sp)
+                                            } }
+                                            val planned = workouts.filter{it.optString("status") in listOf("planned","paused")}
+                                            if(planned.isNotEmpty()) item { Text("Planned workouts",fontSize=19.sp,fontWeight=FontWeight.Bold) }
+                                            items(planned) { w -> PanelCard {
+                                                val id=w.optInt("id")
                                                 Text(w.optString("name"),fontSize=19.sp,fontWeight=FontWeight.Bold)
                                                 Text(w.optString("scheduled_date").take(10),color=Muted)
-                                                GameButton(if(state=="completed") "View mission" else if(state=="in_progress") "Resume mission" else "Start mission", {
-                                                    if(state=="completed" || state=="in_progress") navigate(Screen("Mission","workouts/$id/live","⚔"))
-                                                    else mutate("workouts/$id/start")
-                                                },!writing&&!busy)
+                                                GameButton("Start workout",{mutate("workouts/$id/start")},active==null&&!writing&&!busy)
                                             } }
+                                            if(active==null) item { NewWorkout(current.rows("exercises"),!writing&&!busy) { name, exercises ->
+                                                mutate("workouts",payload("name" to name,"exercises" to exercises),announce="Workout started")
+                                            } }
+                                            val history=workouts.filter{it.optString("status")=="completed"}
+                                            if(history.isNotEmpty())item{Text("Recent workout history",fontSize=19.sp,fontWeight=FontWeight.Bold)}
+                                            items(history){w->PanelCard{
+                                                Text(w.optString("name"),fontWeight=FontWeight.Bold)
+                                                Text(w.optString("scheduled_date").take(10)+" · Completed",color=Muted)
+                                                TextButton(onClick={navigate(Screen("Workout","workouts/"+w.optInt("id")+"/live","⚔"))}){Text("View results")}
+                                            }}
+                                            item {TextButton(onClick={web("/programs")}){Text("Manage training programs on web")}}
                                         }
                                         "gates" -> {
                                             item { Heading("DUNGEON GATES","Enter the next dimension") }
@@ -378,30 +422,70 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                         else -> if(screen.path.startsWith("workouts/")) {
                                             val workout=current.obj("workout")
                                             val id=workout.optInt("id")
-                                            val completed=workout.optString("status")=="completed"
-                                            item { Heading("LIVE MISSION",workout.optString("name","Training"));Text(workout.optString("status").uppercase(),color=Gold) }
-                                            if(workout.optString("status")=="planned")item{GameButton("Start mission",{mutate("workouts/$id/start")},!writing&&!busy)}
+                                            val status=workout.optString("status")
+                                            val completed=status=="completed"
                                             val exercises=workout.rows("workout_exercises")
-                                            items(exercises) { ex ->
-                                                PanelCard {
-                                                    val exercise=ex.obj("exercise")
-                                                    Text(exercise.optString("name","Exercise"),fontSize=21.sp,fontWeight=FontWeight.Bold)
-                                                    val timed=exercise.optString("exercise_type") in listOf("cardio","mobility","stretching")
-                                                    val sets=ex.rows("workout_sets")
-                                                    Meter("Sets completed",sets.count{it.optBoolean("is_completed")||it.optInt("is_completed")==1},sets.size,motion)
-                                                    sets.forEach { set ->
-                                                        val done=set.optBoolean("is_completed")||set.optInt("is_completed")==1
-                                                        key(set.optInt("id")) {
-                                                            SetEntry(set,timed,!done&&!completed&&workout.optString("status")=="in_progress"&&!busy&&!writing){ body ->
-                                                                mutate("workouts/$id/sets/"+set.optInt("id")+"/complete",body,announce="SET RECORDED")
-                                                            }
-                                                        }
+                                            val allSets=exercises.flatMap{it.rows("workout_sets")}
+                                            val doneCount=allSets.count{it.setDone()}
+                                            val nextExercise=exercises.firstOrNull{ex->ex.rows("workout_sets").any{!it.setDone()}}
+                                            val nextSet=nextExercise?.rows("workout_sets")?.firstOrNull{!it.setDone()}
+                                            item { Heading(if(completed)"WORKOUT COMPLETE" else "LIVE WORKOUT",workout.optString("name","Training"));Meter("Sets completed",doneCount,allSets.size,motion) }
+                                            if(completed) {
+                                                item { PanelCard {
+                                                    Text("✦  MISSION CLEARED",color=Gold,fontSize=23.sp,fontWeight=FontWeight.Bold)
+                                                    Text("Saved to your web and mobile history.",color=Muted)
+                                                    Text("Set XP earned: "+workout.optInt("total_xp_awarded"),fontSize=20.sp,color=Cyan)
+                                                    Text("Sets completed: $doneCount",color=White)
+                                                    val hunter=current.obj("hunter")
+                                                    Meter("Level "+hunter.optInt("level")+" XP",hunter.optInt("currentXp"),hunter.optInt("requiredXp"),motion)
+                                                    GameButton("Return home",{navigate(lobby)})
+                                                    TextButton(onClick={navigate(tabs[1])}){Text("Check quest rewards")}
+                                                } }
+                                            } else if(status=="planned" || status=="paused") {
+                                                item{GameButton("Start workout",{mutate("workouts/$id/start")},!writing&&!busy)}
+                                            } else if(status=="in_progress") {
+                                                if(restRemaining>0) item { PanelCard {
+                                                    Text("REST & RECOVER",color=Cyan,fontWeight=FontWeight.Bold)
+                                                    Text("%02d:%02d".format(restRemaining/60,restRemaining%60),fontSize=42.sp,fontWeight=FontWeight.Black)
+                                                    Text("Take additional rest whenever you need it.",color=Muted)
+                                                    TextButton(onClick={restUntil=0;restRemaining=0}){Text("Dismiss timer")}
+                                                } }
+                                                if(nextExercise!=null && nextSet!=null) {
+                                                    item { PanelCard {
+                                                        val exercise=nextExercise.obj("exercise")
+                                                        val timed=exercise.optString("exercise_type") in listOf("cardio","mobility","stretching")
+                                                        Text("UP NEXT · EXERCISE "+(exercises.indexOf(nextExercise)+1)+" / "+exercises.size,color=Cyan,fontSize=12.sp)
+                                                        Text(exercise.optString("name","Exercise"),fontSize=24.sp,fontWeight=FontWeight.Bold)
+                                                        val target=nextExercise.optString("target_reps","").takeUnless{it=="null"}.orEmpty()
+                                                        if(target.isNotBlank()&&!timed)Text("Planned reps: $target",color=Muted)
+                                                        val previous=nextExercise.optJSONObject("previous_set")
+                                                        if(previous!=null&&!timed)Text("Previous: "+previous.optInt("reps_completed")+" reps · "+previous.optString("weight_kg")+" kg",color=Muted,fontSize=13.sp)
+                                                        val instructions=exercise.optString("instructions","").takeUnless{it=="null"}.orEmpty()
+                                                        if(instructions.isNotBlank()) { var expanded by remember { mutableStateOf(false) };TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Hide instructions" else "How to perform")};if(expanded)Text(instructions,color=Muted) }
+                                                        key(nextSet.optInt("id")) {SetEntry(nextSet,timed,!busy&&!writing){body->
+                                                            mutate("workouts/$id/sets/"+nextSet.optInt("id")+"/complete",body,announce="Set recorded",restSeconds=if(doneCount+1<allSets.size)nextExercise.optInt("rest_seconds",60) else 0)
+                                                        }}
+                                                    } }
+                                                }
+                                                if(allSets.isEmpty())item{Text("Add an exercise to start logging sets.",color=Muted)}
+                                                if(allSets.isNotEmpty()&&doneCount==allSets.size)item { PanelCard {
+                                                    Text("All sets recorded",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                                    GameButton("Finish workout",{mutate("workouts/$id/complete",announce="Workout saved")},!writing&&!busy)
+                                                } }
+                                                item { var edit by remember { mutableStateOf(false) }
+                                                    TextButton(onClick={edit=!edit}){Text(if(edit)"Hide exercise picker" else "+ Add exercise")}
+                                                    if(edit) ExercisePicker(current.rows("exerciseOptions").filter{option->exercises.none{it.optInt("exercise_id")==option.optInt("id")}},!writing&&!busy){ex,sets->
+                                                        mutate("workouts/$id/exercises",payload("exercise_id" to ex.optInt("id"),"sets" to sets),announce="Exercise added")
                                                     }
                                                 }
                                             }
-                                            val allSets=exercises.flatMap{it.rows("workout_sets")}
-                                            val allDone=allSets.isNotEmpty()&&allSets.all{it.optBoolean("is_completed")||it.optInt("is_completed")==1}
-                                            item { GameButton(if(completed)"Mission cleared" else "Complete mission",{mutate("workouts/$id/complete",next=tabs[2],announce="MISSION CLEARED")},allDone&&!completed&&!writing&&!busy) }
+                                            item { var expanded by remember { mutableStateOf(false) }
+                                                TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Hide workout overview" else "View workout overview")}
+                                                if(expanded) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {exercises.forEach{ex->
+                                                    PanelCard{Text(ex.obj("exercise").optString("name"),fontWeight=FontWeight.Bold);val sets=ex.rows("workout_sets");Meter("Sets",sets.count{it.setDone()},sets.size,motion)}
+                                                }}
+                                            }
+                                            if(!completed)item{TextButton(onClick={navigate(tabs[2])},enabled=!writing){Text("Leave workout · progress is saved")}}
                                         }
                                     }
                                 }
@@ -501,26 +585,52 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
 @Composable private fun NumberField(label:String,value:String,change:(String)->Unit,decimal:Boolean=false){
     OutlinedTextField(value,change,label={Text(label)},keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Number),modifier=Modifier.fillMaxWidth(),singleLine=true)
 }
-@Composable private fun NewWorkout(exercises:List<JSONObject>,enabled:Boolean,create:(Int,String,Int)->Unit){
-    PanelCard{
-        var query by remember{mutableStateOf("")};var selection by remember{mutableStateOf<JSONObject?>(null)};var sets by remember{mutableStateOf("3")}
-        Text("CREATE MISSION",color=Cyan,fontWeight=FontWeight.Bold)
-        OutlinedTextField(query,{query=it;selection=null},label={Text("Search exercise")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-        if(selection==null&&query.isNotBlank())exercises.filter{it.optString("name").contains(query,true)}.take(6).forEach{ ex->TextButton(onClick={selection=ex;query=ex.optString("name")}){Text(ex.optString("name"))} }
-        if(selection!=null)Text("Selected: "+selection?.optString("name"),color=Gold)
+private fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is_completed")==1
+
+@Composable private fun ExercisePicker(exercises:List<JSONObject>,enabled:Boolean,add:(JSONObject,Int)->Unit){
+    var query by remember{mutableStateOf("")};var selection by remember{mutableStateOf<JSONObject?>(null)};var sets by remember{mutableStateOf("3")}
+    OutlinedTextField(query,{query=it;selection=null},label={Text("Find an exercise")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+    if(selection==null) {
+        val matches=exercises.filter{it.optString("name").contains(query,true)}.take(6)
+        if(matches.isEmpty())Text("No matching exercises.",color=Muted)
+        matches.forEach{ex->TextButton(onClick={selection=ex;query=ex.optString("name")}){Text(ex.optString("name"))}}
+    }
+    if(selection!=null){
+        Text("Selected: "+selection?.optString("name"),color=Gold)
         NumberField("Sets (1–10)",sets,{sets=it})
-        GameButton("Create and start",{selection?.let{create(it.optInt("id"),it.optString("name")+" mission",sets.toIntOrNull()?:3)}},enabled&&selection!=null&&sets.toIntOrNull()?.let{it in 1..10}==true)
+        GameButton("Add exercise",{selection?.let{add(it,sets.toIntOrNull()?:3);selection=null;query=""}},enabled&&sets.toIntOrNull()?.let{it in 1..10}==true)
+    }
+}
+
+@Composable private fun NewWorkout(exercises:List<JSONObject>,enabled:Boolean,create:(String,JSONArray)->Unit){
+    PanelCard{
+        var open by remember{mutableStateOf(false)}
+        var name by remember{mutableStateOf("My workout")}
+        val chosen=remember{mutableStateListOf<Pair<JSONObject,Int>>()}
+        Text("QUICK WORKOUT",color=Cyan,fontWeight=FontWeight.Bold)
+        Text("Build a session with exercises you know.",color=Muted)
+        if(!open) GameButton("Create workout",{open=true},enabled)
+        else {
+            OutlinedTextField(name,{name=it},label={Text("Workout name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            chosen.toList().forEach { entry -> Row(verticalAlignment=Alignment.CenterVertically){
+                Text(entry.first.optString("name")+" · "+entry.second+" sets",Modifier.weight(1f))
+                TextButton(onClick={chosen.remove(entry)}){Text("Remove")}
+            }}
+            if(chosen.size<20)ExercisePicker(exercises.filter{ex->chosen.none{it.first.optInt("id")==ex.optInt("id")}},enabled){ex,sets->chosen.add(ex to sets)}
+            GameButton("Start workout",{val array=JSONArray();chosen.forEach{array.put(payload("exercise_id" to it.first.optInt("id"),"sets" to it.second))};create(name.trim(),array)},enabled&&name.isNotBlank()&&chosen.isNotEmpty())
+            TextButton(onClick={open=false}){Text("Close builder")}
+        }
     }
 }
 @Composable private fun SetEntry(set:JSONObject,timed:Boolean,enabled:Boolean,submit:(JSONObject)->Unit){
     val done=set.optBoolean("is_completed")||set.optInt("is_completed")==1
-    var primary by remember{mutableStateOf("")};var weight by remember{mutableStateOf("")}
+    var primary by remember{mutableStateOf("")};var weight by remember{mutableStateOf("")};val requestId=remember{UUID.randomUUID().toString()};var distance by remember{mutableStateOf("")}
     Text("SET "+set.optInt("set_number")+(if(done)" • CLEARED" else ""),color=if(done)Gold else Cyan,fontWeight=FontWeight.Bold)
     if(done){Text("Recorded on server",color=Muted);return}
     NumberField(if(timed)"Seconds performed" else "Repetitions performed",primary,{primary=it})
-    if(!timed)NumberField("Weight (kg, optional)",weight,{weight=it},true)
-    GameButton("Record completed set",{
-        submit(payload((if(timed)"duration_seconds" else "reps") to primary.toIntOrNull(),"weight" to weight.toDoubleOrNull(),"idempotency_key" to UUID.randomUUID().toString()))
+    if(!timed)NumberField("Weight (kg, optional)",weight,{weight=it},true) else NumberField("Distance (km, optional)",distance,{distance=it},true)
+    GameButton("Save set & continue",{
+        submit(payload((if(timed)"duration_seconds" else "reps") to primary.toIntOrNull(),"weight" to weight.toDoubleOrNull(),"distance_km" to distance.toDoubleOrNull(),"idempotency_key" to requestId))
     },enabled&&primary.toIntOrNull()?.let{it in 1..(if(timed)86400 else 999)}==true)
 }
 @Composable private fun MealPicker(foods:List<JSONObject>,enabled:Boolean,add:(Int,String,Double)->Unit){

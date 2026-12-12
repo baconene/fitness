@@ -23,6 +23,7 @@ Route::prefix('mobile/v1')->group(function (): void {
         Route::get('workouts', [WorkoutController::class, 'index'])->name('workouts');
         Route::post('workouts', [WorkoutController::class, 'store'])->name('workouts.write');
         Route::post('workouts/{workout}/start', [WorkoutController::class, 'start'])->name('workouts.workout.start.write');
+        Route::post('workouts/{workout}/exercises', [WorkoutController::class, 'addExercise'])->name('workouts.workout.exercises.write');
         Route::get('workouts/{workout}/live', [LiveWorkoutController::class, 'show'])->name('live');
         Route::post('workouts/{workout}/sets/{set}/complete', [LiveWorkoutController::class, 'completeSet'])->name('workouts.workout.sets.set.complete.write');
         Route::post('workouts/{workout}/complete', [LiveWorkoutController::class, 'complete'])->name('workouts.workout.complete.write');
