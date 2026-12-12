@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+def buildNumber = (System.getenv('FITBAKES_BUILD_NUMBER') ?: '1').toInteger()
+def server = System.getenv('FITBAKES_BASE_URL') ?: 'https://www.fitness.baconologies.com'
+def keyFile = System.getenv('FITBAKES_KEYSTORE')
+android {
+    namespace 'com.baconologies.fitbakes'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.baconologies.fitbakes'
+        minSdk 26
+        targetSdk 35
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+        buildConfigField 'String', 'BASE_URL', '"' + server.replaceAll('/+$', '') + '"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        if (keyFile) {
+            production {
+                storeFile file(keyFile)
+                storePassword System.getenv('FITBAKES_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FITBAKES_KEY_ALIAS')
+                keyPassword System.getenv('FITBAKES_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.preview'; versionNameSuffix '-preview' }
+        release {
+            if (keyFile) { signingConfig signingConfigs.production }
+            minifyEnabled false
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

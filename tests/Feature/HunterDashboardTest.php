@@ -38,6 +38,29 @@ class HunterDashboardTest extends TestCase
         return $user;
     }
 
+    public function test_mobile_status_requires_authentication(): void
+    {
+        $this->getJson(route('mobile.status'))->assertUnauthorized();
+    }
+
+    public function test_mobile_status_requires_onboarding(): void
+    {
+        $this->actingAs(User::factory()->create())->getJson(route('mobile.status'))->assertStatus(409);
+    }
+
+    public function test_mobile_status_uses_authenticated_hunter(): void
+    {
+        $user = $this->awakenedUser();
+        $other = $this->awakenedUser();
+        $other->hunterProfile()->update(['codename' => 'Other hunter']);
+
+        $this->actingAs($user)->getJson(route('mobile.status'))
+            ->assertOk()
+            ->assertJsonPath('hunter.name', 'Nightbreaker')
+            ->assertJsonPath('hunter.rank', 'E')
+            ->assertJsonStructure(['hunter', 'stats', 'health', 'todayWorkout', 'dailyQuests', 'weeklyProgress']);
+    }
+
     public function test_dashboard_renders_hunter_identity(): void
     {
         $user = $this->awakenedUser();

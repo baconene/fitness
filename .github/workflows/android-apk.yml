@@ -1,0 +1,81 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fitbakes-android-main
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FITBAKES_BUILD_NUMBER: ${{ github.run_number }}
+      FITBAKES_BASE_URL: ${{ vars.FITBAKES_BASE_URL || 'https://www.fitness.baconologies.com' }}
+      FITBAKES_KEYSTORE_B64: ${{ secrets.FITBAKES_KEYSTORE_B64 }}
+      FITBAKES_KEYSTORE_PASSWORD: ${{ secrets.FITBAKES_KEYSTORE_PASSWORD }}
+      FITBAKES_KEY_ALIAS: ${{ secrets.FITBAKES_KEY_ALIAS }}
+      FITBAKES_KEY_PASSWORD: ${{ secrets.FITBAKES_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ -n "$FITBAKES_KEYSTORE_B64" ]]; then
+            : "${FITBAKES_KEYSTORE_PASSWORD:?Missing signing password}"
+            : "${FITBAKES_KEY_ALIAS:?Missing signing alias}"
+            : "${FITBAKES_KEY_PASSWORD:?Missing key password}"
+            export FITBAKES_KEYSTORE="$RUNNER_TEMP/fitbakes.jks"
+            printf '%s' "$FITBAKES_KEYSTORE_B64" | base64 --decode > "$FITBAKES_KEYSTORE"
+            chmod 600 "$FITBAKES_KEYSTORE"
+            gradle -p android :app:assembleRelease :app:lintRelease
+            cp android/app/build/outputs/apk/release/app-release.apk dist/fitbakes.apk
+            echo "RELEASE_TAG=android-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "PREVIEW=false" >> "$GITHUB_ENV"
+          else
+            gradle -p android :app:assembleDebug :app:lintDebug
+            cp android/app/build/outputs/apk/debug/app-debug.apk dist/fitbakes-preview.apk
+            echo "RELEASE_TAG=android-preview-$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "PREVIEW=true" >> "$GITHUB_ENV"
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitbakes-android
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Publish APK
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PREVIEW" == true ]]; then
+            notes="Android preview. Debug-signed; not upgrade-compatible with stable releases. Signing secrets required for reliable in-place updates."
+            flags=(--prerelease --latest=false)
+          else
+            notes="Signed Android build $GITHUB_RUN_NUMBER. Install over the previous signed release to retain app data."
+            flags=(--latest)
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.apk --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/*.apk --target "$GITHUB_SHA" --title "Fitbakes Android $GITHUB_RUN_NUMBER" --notes "$notes" "${flags[@]}"
+          fi
+      - name: Clean signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fitbakes.jks"

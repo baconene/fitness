@@ -75,6 +75,29 @@ class DashboardController extends Controller
         ]);
     }
 
+    public function mobileStatus(): \Illuminate\Http\JsonResponse
+    {
+        /** @var User $user */
+        $user = auth()->user();
+        $profile = $user->hunterProfile;
+
+        if (! $profile) {
+            return response()->json(['message' => 'Complete onboarding first.'], 409)
+                ->header('Cache-Control', 'no-store');
+        }
+
+        $this->refreshDerivedState($user);
+
+        return response()->json([
+            'hunter' => $this->hunter($profile),
+            'stats' => $this->stats($profile),
+            'health' => $this->health($user),
+            'todayWorkout' => $this->workoutPayload($this->todayWorkout($user)),
+            'dailyQuests' => $this->dailyQuests($user),
+            'weeklyProgress' => $this->weeklyProgress($user),
+        ])->header('Cache-Control', 'no-store');
+    }
+
     /**
      * Brings lazily-generated state up to date on visit, so the dashboard is
      * correct without depending on the scheduler having run.

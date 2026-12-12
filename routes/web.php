@@ -33,6 +33,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/onboarding/complete', [OnboardingController::class, 'complete'])->name('onboarding.complete');
 
     Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
+    Route::get('/mobile/v1/status', [DashboardController::class, 'mobileStatus'])
+        ->middleware('throttle:60,1')->name('mobile.status');
 
     // Missions (quests)
     Route::get('/missions', [MissionsController::class, 'index'])->name('missions.index');
