@@ -68,6 +68,7 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
     }.build()}
     DisposableEffect(imageLoader){onDispose{imageLoader.shutdown()}}
     var showGuide by remember(slug){mutableStateOf(false)}
+    val fullGuide=listOf(guide,instructions).filter{it.isNotBlank()&&it!="null"}.distinct().joinToString("\n\n").ifBlank{"No exercise-specific instructions available. Ask a qualified trainer before attempting unfamiliar movements."}
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
         Text(if(compact)"DEMONSTRATION" else "MOVEMENT DEMONSTRATION",fontSize=11.sp,color=GuideCyan,fontWeight=FontWeight.Bold)
@@ -79,7 +80,6 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
             AsyncImage(model=ImageRequest.Builder(context).data("file:///android_asset/$slug.$extension").build(),imageLoader=imageLoader,contentDescription="$name movement demonstration",contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize(),onError={if(extension=="gif"){failed=true;playing=false}})
         }
     } else Text("Movement demonstration unavailable for this exercise.",color=GuideMuted,fontSize=13.sp)
-    val fullGuide=listOf(guide,instructions).filter{it.isNotBlank()&&it!="null"}.distinct().joinToString("\n\n").ifBlank{"No exercise-specific instructions available. Ask a qualified trainer before attempting unfamiliar movements."}
     if(compact){
         TextButton(onClick={showGuide=true},contentPadding=PaddingValues(horizontal=0.dp),modifier=Modifier.heightIn(min=48.dp)){Text("How to perform ›",color=GuideCyan,fontSize=13.sp)}
         Text(fullGuide,color=Color(0xFFF0F5FF),fontSize=12.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
