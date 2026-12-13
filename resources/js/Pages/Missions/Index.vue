@@ -159,7 +159,7 @@ const claim = (quest) => {
                 <div class="mt-4">
                     <div class="mb-1.5 flex items-baseline justify-between text-[12px]">
                         <span class="text-muted">Progress</span>
-                        <span class="tabular-nums text-content/85">{{ quest.current }} / {{ quest.target }}</span>
+                        <span class="tabular-nums text-content/85">{{ Number(quest.current).toLocaleString(undefined, { maximumFractionDigits: 3 }) }} / {{ quest.target }} {{ quest.unit }}</span>
                     </div>
                     <div class="sys-track"><div class="sys-fill" :style="{ width: percent(quest) + '%' }" /></div>
                     <p v-if="quest.tracking && quest.status === 'Active'" class="mt-2 text-[11px] text-muted">

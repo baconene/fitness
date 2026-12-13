@@ -27,6 +27,7 @@ class MobileAuthController extends Controller
 
         return response()->json([
             'token' => $token->plainTextToken,
+            'accountId' => (string)$user->id,
             'onboardingRequired' => ! $user->hunterProfile()->exists(),
         ])->header('Cache-Control', 'no-store');
     }

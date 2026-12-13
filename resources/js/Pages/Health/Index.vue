@@ -12,6 +12,7 @@ const props = defineProps({
     hydration: { type: Object, default: null },
     nutrition: { type: Object, default: null },
     steps: { type: Object, default: null },
+    walking: { type: Object, default: null },
 });
 
 const stepForm = useForm({ steps: null });
@@ -259,6 +260,16 @@ const history = computed(() => [...props.measurements].reverse());
             </section>
 
             <!-- Steps -->
+            <section v-if="walking" class="sys-panel sys-corners p-5 sm:p-6">
+                <h2 class="sys-label">Walking activity</h2>
+                <p class="mt-2 text-content">{{ (walking.today.distanceMetres / 1000).toFixed(2) }} km · {{ walking.today.steps.toLocaleString() }} steps today</p>
+                <p class="text-xs text-muted">Combined recorded activity. Walks saved on Android appear here.</p>
+                <div v-for="walk in walking.sessions" :key="walk.id" class="mt-3 border-t border-edge/20 pt-2">
+                    <p>{{ new Date(walk.started_at).toLocaleString() }} · {{ walk.distance_metres == null ? 'Distance unavailable' : (walk.distance_metres / 1000).toFixed(2) + ' km' }}</p>
+                    <p class="text-xs text-muted">{{ Math.floor(walk.active_duration_seconds / 60) }} min · {{ walk.steps ?? '—' }} steps · {{ walk.source }}</p>
+                </div>
+                <p v-if="!walking.sessions.length" class="text-muted text-sm mt-2">No saved walks yet.</p>
+            </section>
             <section v-if="steps" class="sys-panel sys-corners p-5 sm:p-6">
                 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
                     <div>

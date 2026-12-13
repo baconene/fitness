@@ -171,17 +171,13 @@ class QuestGenerationService
                 'workoutscompleted' => $user->workouts()->where('status', 'completed')->whereBetween('completed_at', [$start, $end])->count(),
                 'measurementslogged' => $user->healthMeasurements()->whereBetween('measured_at', [$quest->assigned_date->toDateString(), ($quest->expires_at ?? now())->toDateString()])->distinct()->count('measured_at'),
                 'personalrecords' => PersonalRecord::query()->where('user_id', $user->id)->whereBetween('achieved_at', [$start, $end])->count(),
-                'waterlitres' => (int) floor($user->waterLogs()->whereBetween('logged_at', [$start, $end])->sum('amount_ml') / 1000),
+                'waterlitres' => $user->waterLogs()->whereBetween('logged_at', [$start, $end])->sum('amount_ml') / 1000,
                 'activedays' => $user->workouts()->where('status', 'completed')
                     ->whereBetween('completed_at', [$start, $end])
                     ->selectRaw('date(completed_at) d')->distinct()->get()->count(),
-                'trainingminutes' => (int) floor($this->completedSets($user, $start, $end)->sum('duration_seconds') / 60),
-                'distancekm' => (int) floor($this->completedSets($user, $start, $end)->sum('distance_km')),
-                'steps' => app(StepTrackingService::class)->stepsBetween(
-                    $user,
-                    $quest->assigned_date->toDateString(),
-                    ($quest->expires_at ?? now())->toDateString(),
-                ),
+                'trainingminutes' => app(WalkingActivityService::class)->totals($user, $start, $end->copy()->addSecond())['activeSeconds'] / 60,
+                'distancekm' => app(WalkingActivityService::class)->totals($user, $start, $end->copy()->addSecond())['distanceMetres'] / 1000,
+                'steps' => app(WalkingActivityService::class)->totals($user, $start, $end->copy()->addSecond())['steps'],
                 default => null,
             };
 

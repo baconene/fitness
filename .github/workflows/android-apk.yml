@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: php artisan test --filter='NativeMobileApiTest|HunterDashboardTest'
+      - run: php artisan test --filter='NativeMobileApiTest|HunterDashboardTest|WalkingActivityTest|M6QuestSystemTest|StepTrackingTest'
   build:
     needs: api-tests
     runs-on: ubuntu-latest

@@ -11,13 +11,13 @@ use Symfony\Component\HttpFoundation\Response;
 class MobileResponse
 {
     private const PROPS = [
-        'native.quests' => ['quests', 'activeCount', 'completedCount', 'today'],
+        'native.quests' => ['quests', 'activeCount', 'completedCount', 'today', 'summary'],
         'native.workouts' => ['workouts', 'exercises', 'activeWorkout'],
         'native.live' => ['workout', 'hunter', 'currentExerciseIndex', 'exerciseOptions', 'mission', 'missionRewards', 'targetMuscles'],
         'native.hunter' => ['hunter', 'skills', 'titles', 'ledger'],
         'native.inventory' => ['items'],
         'native.gates' => ['dungeons', 'activeRun', 'runs', 'bosses', 'encounter'],
-        'native.health' => ['measurements', 'goals', 'hydration', 'nutrition', 'steps', 'today'],
+        'native.health' => ['measurements', 'goals', 'hydration', 'nutrition', 'steps', 'today', 'walking'],
         'native.meals' => ['plan', 'meals', 'foods', 'today'],
         'native.achievements' => ['achievements'],
         'native.calendar' => ['weeks', 'currentYear', 'currentMonth', 'heatmapData'],

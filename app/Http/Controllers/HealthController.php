@@ -37,6 +37,7 @@ class HealthController extends Controller
                 ['history' => app(NutritionService::class)->historySummary($user)],
             ),
             'steps' => app(StepTrackingService::class)->summary($user),
+            'walking' => ['today'=>app(\App\Services\WalkingActivityService::class)->today($user),'sessions'=>$user->walkingSessions()->latest('ended_at')->limit(30)->get()],
         ]);
     }
 
@@ -65,9 +66,17 @@ class HealthController extends Controller
     {
         $data = $request->validate([
             'amount_ml' => ['required', 'integer', 'between:1,5000'],
+            'client_operation_id' => ['nullable','uuid'],
         ]);
 
-        $hydration->log($request->user(), $data['amount_ml']);
+        DB::transaction(function () use ($request,$hydration,$data): void {
+            $user=$request->user();
+            $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $key=$data['client_operation_id']??null;
+            if ($key && $user->waterLogs()->where('client_operation_id',$key)->exists()) return;
+            $log=$hydration->log($user,$data['amount_ml']);
+            if ($key) {$log->client_operation_id=$key;$log->save();}
+        });
         $quests->synchronizeProgress($request->user());
 
         return back()->with('success', 'Hydration logged.');

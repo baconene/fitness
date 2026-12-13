@@ -11,6 +11,7 @@ use App\Http\Controllers\Workouts\LiveWorkoutController;
 use App\Http\Controllers\Workouts\WorkoutController;
 use App\Http\Middleware\MobileResponse;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\WalkingActivityController;
 
 Route::prefix('mobile/v1')->group(function (): void {
     Route::post('login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
@@ -38,6 +39,11 @@ Route::prefix('mobile/v1')->group(function (): void {
         Route::post('dungeons/{dungeon}/enter', [HunterSystemController::class, 'enterDungeon'])->name('dungeons.dungeon.enter.write');
         Route::post('dungeons/runs/{run}/abandon', [HunterSystemController::class, 'abandonDungeon'])->name('dungeons.runs.run.abandon.write');
         Route::post('bosses/{boss}/challenge', [HunterSystemController::class, 'challengeBoss'])->name('bosses.boss.challenge.write');
+        Route::get('walking/sessions', [WalkingActivityController::class,'index'])->name('walking.index');
+        Route::post('walking/sessions', [WalkingActivityController::class,'store'])->name('walking.store');
+        Route::post('activity/import', [WalkingActivityController::class,'import'])->name('activity.import');
+        Route::get('activity/today', [WalkingActivityController::class,'today'])->name('activity.today');
+        Route::delete('health/water/{waterLog}', [HealthController::class,'destroyWaterLog'])->name('health.water.delete');
         Route::get('health', [HealthController::class, 'index'])->name('health');
         Route::post('health/water', [HealthController::class, 'storeWaterLog'])->name('health.water.write');
         Route::post('health/steps', [HealthController::class, 'storeStepLog'])->name('health.steps.write');

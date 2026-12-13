@@ -57,6 +57,10 @@ class User extends Authenticatable
         return $this->hasMany(MealPlan::class);
     }
 
+    public function walkingSessions() { return $this->hasMany(WalkingSession::class); }
+
+    public function activityImports() { return $this->hasMany(ActivityImport::class); }
+
     public function stepLogs()
     {
         return $this->hasMany(StepLog::class);

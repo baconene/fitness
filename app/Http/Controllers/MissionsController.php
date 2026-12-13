@@ -39,15 +39,20 @@ class MissionsController extends Controller
 
         return Inertia::render('Missions/Index', [
             'questType' => $type,
+            'summary' => $this->summary($user),
             'activeCount' => (clone $missions)->where('status', 'Active')->count(),
             'quests' => (clone $missions)->with('questTemplate', 'progress')->orderByDesc('assigned_date')->orderByDesc('id')->paginate(24)->withQueryString()->through(function (UserQuest $quest): array {
                 return [
                     'id' => $quest->id,
                     'name' => $quest->questTemplate->name,
-                    'description' => $quest->questTemplate->description,
+                    'description' => $quest->questTemplate->description ?? '',
+                    'metric' => $quest->questTemplate->target_metric,
+                    'category' => $quest->questTemplate->category,
+                    'unit' => $this->unit($quest->questTemplate->target_metric),
+                    'claimable' => $quest->status === 'Active' && $quest->assigned_date->toDateString() <= now($quest->user->timezone())->toDateString() && (!$quest->expires_at || $quest->expires_at->toDateString() >= now($quest->user->timezone())->toDateString()) && ($quest->progress?->current_value ?? 0) >= $quest->questTemplate->target_value,
                     'type' => $quest->questTemplate->quest_type,
                     'status' => $quest->status,
-                    'current' => (int) ($quest->progress?->current_value ?? 0),
+                    'current' => (float) ($quest->progress?->current_value ?? 0),
                     'target' => (int) $quest->questTemplate->target_value,
                     'xp' => (int) $quest->questTemplate->xp_reward_base,
                     'assignedDate' => $quest->assigned_date->toDateString(),
@@ -68,20 +73,40 @@ class MissionsController extends Controller
      *
      * @return array{href: string, label: string, hint: string}|null
      */
+    private function unit(string $metric): string {
+        return match(strtolower(str_replace('_','',$metric))) {
+            'distancekm'=>'km','waterlitres'=>'L','trainingminutes'=>'min','steps'=>'steps','activedays'=>'days','workoutscompleted'=>'workouts','measurementslogged'=>'measurements','personalrecords'=>'records',default=>'',
+        };
+    }
+
+    private function summary(User $user): array {
+        $today=now($user->timezone())->toDateString();
+        $current=$user->userQuests()->whereDate('assigned_date','<=',$today)->whereDate('expires_at','>=',$today)->with('questTemplate','progress')->get();
+        $result=[];
+        foreach (['Daily','Weekly'] as $type) {
+            $group=$current->filter(fn($q)=>$q->questTemplate->quest_type===$type);
+            $done=$group->filter(fn($q)=>$q->status==='Completed'||($q->status==='Active'&&($q->progress?->current_value??0)>=$q->questTemplate->target_value))->count();
+            $result[strtolower($type)]=['total'=>$group->count(),'completed'=>$done];
+        }
+        $result['claimableXp']=$current->filter(fn($q)=>$q->status==='Active'&&($q->progress?->current_value??0)>=$q->questTemplate->target_value)->sum(fn($q)=>$q->questTemplate->xp_reward_base);
+        return $result;
+    }
+
     private function trackingFor(string $targetMetric): ?array
     {
         [$routeName, $label, $hint] = match (strtolower(str_replace('_', '', $targetMetric))) {
             'workoutscompleted' => ['workouts.index', 'Start a workout', 'Counts each workout you finish.'],
             'activedays' => ['workouts.index', 'Start a workout', 'Counts each day you finish a workout.'],
             'personalrecords' => ['workouts.index', 'Start a workout', 'Counts new personal records set during workouts.'],
-            'trainingminutes' => ['workouts.index', 'Log a timed set', 'Counts the duration of completed cardio, mobility and stretching sets.'],
-            'distancekm' => ['workouts.index', 'Log a cardio set', 'Counts the distance entered on completed cardio sets.'],
+            'trainingminutes' => ['workouts.index', 'Log a timed set', 'Counts recorded active training and walking time.'],
+            'distancekm' => ['health.index', 'Start walking', 'Counts saved walks and recorded cardio distance.'],
             'measurementslogged' => ['health.index', 'Log a measurement', 'Counts each day you log a body measurement.'],
+            'steps' => ['health.index', 'Log steps', 'Counts the daily step total.'],
             'waterlitres' => ['health.index', 'Log water', 'Counts the water you log on the Health page.'],
             default => [null, null, null],
         };
 
-        return $routeName ? ['href' => route($routeName), 'label' => $label, 'hint' => $hint] : null;
+        return $routeName ? ['href' => route($routeName), 'label' => $label, 'hint' => $hint, 'action' => match(strtolower(str_replace('_','',$targetMetric))) {'distancekm'=>'walk','steps'=>'steps','waterlitres'=>'water','measurementslogged'=>'measurement',default=>'train'}] : null;
     }
 
     /**

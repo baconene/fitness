@@ -81,11 +81,16 @@ class MainActivity : ComponentActivity() {
 private data class Screen(val label: String, val path: String, val glyph: String)
 private val lobby = Screen("Home", "status", "◇")
 private val tabs = listOf(lobby, Screen("Quests", "quests", "✦"), Screen("Train", "workouts", "⚔"), Screen("Gates", "gates", "◎"), Screen("More", "more", "▦"))
-private val extras = listOf(Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"))
+private val walking = Screen("Walking","walking/sessions","◎")
+private val extras = listOf(walking,Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"))
 
 @Composable
 private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit, external: (String) -> Unit) {
+    val context = LocalContext.current
     val api = remember { NativeApi() }
+    var account by remember { mutableStateOf(vault.account()) }
+    var questFilter by remember { mutableStateOf("Daily") }
+    var questHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var token by remember { mutableStateOf(vault.load()) }
@@ -113,7 +118,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     var update by remember { mutableStateOf("") }
     var lastUpdateCheck by remember { mutableLongStateOf(0L) }
     val motion = ValueAnimator.areAnimatorsEnabled()
-    fun resetSession() { vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; feedback = ""; restUntil = 0; lastLevel = 0 }
+    fun resetSession() { context.stopService(Intent(context,WalkingService::class.java)); account=""; vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; feedback = ""; restUntil = 0; lastLevel = 0 }
     fun navigate(next: Screen) {
         if (writing) return
         if (next != screen) { screen = next; data = null; notice = ""; restUntil = 0; feedback = ""; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -136,7 +141,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     feedback = if (xp > 0) "Set saved · +$xp XP" else "Set saved"
                     if (restSeconds > 0) restUntil = android.os.SystemClock.elapsedRealtime() + restSeconds.coerceIn(0, 1800)*1000L
                 } else if (path.endsWith("/complete") || path.endsWith("/claim")) {
-                    reward = if (path.endsWith("/complete")) "" else announce
+                    reward = ""; feedback = announce
                     restUntil = 0
                 } else {
                     feedback = announce
@@ -155,11 +160,12 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
             finally { writing = false }
         }
     }
-    LaunchedEffect(token, screen, refresh, resumeTick) {
-        if (token.isBlank() || screen.path == "more") { busy = false; return@LaunchedEffect }
+    LaunchedEffect(token, screen, refresh, resumeTick, questFilter, questHistory) {
+        if (token.isBlank() || screen.path == "more" || screen.path == "walking/sessions") { busy = false; return@LaunchedEffect }
         busy = true
         try {
-            val result = api.request(screen.path, token)
+            val result = api.request(if(screen.path=="quests") "quests?type="+(if(questFilter=="Daily")"daily" else if(questFilter=="Weekly")"weekly" else "all")+"&history="+(if(questHistory)"1" else "0") else screen.path, token)
+            if(result.has("accountId")) { account=result.optString("accountId");vault.setAccount(account);scheduleWalkSync(context,account) }
             data = result; notice = ""; onboarding = false
             if (screen == lobby || screen.path.startsWith("workouts/")) {
                 val level = result.obj("hunter").optInt("level")
@@ -175,7 +181,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
         lastUpdateCheck = System.currentTimeMillis()
         update = checkRelease()
     }
-    BackHandler(enabled = token.isNotBlank() && screen != lobby) { if (!writing) navigate(if (screen.path.startsWith("workouts/")) tabs[2] else lobby) }
+    BackHandler(enabled = token.isNotBlank() && screen != lobby) { if (!writing) navigate(if (screen.path.startsWith("workouts/")) tabs[2] else if(screen.path=="walking/sessions") tabs[1] else lobby) }
     Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (token.isBlank()) {
@@ -186,7 +192,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             try {
                                 val response = api.request("login", body = payload("email" to email.trim(), "password" to password))
                                 val newToken = response.getString("token")
-                                vault.save(newToken); token = newToken
+                                vault.save(newToken); account=response.optString("accountId");vault.setAccount(account); token = newToken; scheduleWalkSync(context,account)
                                 onboarding = response.optBoolean("onboardingRequired")
                                 screen = lobby; data = null
                             } catch (e: CancellationException) { throw e }
@@ -223,6 +229,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     Box(Modifier.weight(1f)) {
                         val current = data
                         when {
+                            screen.path == "walking/sessions" -> WalkingScreen(account, token, {navigate(tabs[1])})
                             screen.path == "more" -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 item { Heading("HUNTER SYSTEM","More dimensions") }
                                 items(extras) { extra -> PanelCard { GameButton(extra.glyph+"  "+extra.label, { navigate(extra) }) } }
@@ -268,20 +275,19 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             item { PanelCard { Heading("ATTRIBUTES","Hunter build"); current.obj("stats").rows("attributes").forEach { Text(it.optString("name")+"  •  "+it.optInt("value"),color=White) }; GameButton("Open skill tree", { navigate(extras[0]) }) } }
                                         }
                                         "quests" -> {
-                                            item { Heading("QUEST BOARD","Daily & weekly objectives") }
-                                            val quests = current.obj("quests").rows("data")
-                                            if (quests.isEmpty()) item { Text("No quests assigned yet.",color=Muted) }
-                                            items(quests) { q ->
-                                                val done = q.optString("status").equals("Completed",true)
-                                                val ready = q.optString("status").equals("Active",true) && q.optInt("current") >= q.optInt("target")
-                                                PanelCard {
-                                                    Text(q.optString("type").uppercase()+" QUEST   •   +"+q.optInt("xp")+" XP",color=Gold,fontSize=11.sp)
-                                                    Text(q.optString("name"),fontSize=19.sp,fontWeight=FontWeight.Bold)
-                                                    Text(q.optString("description",""),color=Muted,fontSize=13.sp)
-                                                    Meter(q.optString("status"),q.optInt("current"),q.optInt("target"),motion)
-                                                    GameButton(if(done) "Reward claimed" else if(ready) "Claim reward" else "Objective in progress", { mutate("quests/"+q.optInt("id")+"/claim",announce="QUEST REWARD SAVED") }, ready && !writing && !busy)
-                                                }
+                                            item { Heading("MISSION CONTROL","Quest Hub"); QuestSummary(current.obj("summary"),motion) }
+                                            item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                listOf("Daily","Weekly","All").forEach { filter -> FilterChip(selected=questFilter==filter,onClick={questFilter=filter},label={Text(filter)},modifier=Modifier.weight(1f)) }
                                             }
+                                            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=questHistory,onCheckedChange={questHistory=it});Text("Show completed & expired")}
+                                            GameButton("Start / resume walk",{navigate(walking)})
+                                            }
+                                            val quests = current.obj("quests").rows("data").filter{q->questHistory || q.optString("status")=="Active"}
+                                            if(quests.isEmpty())item{Text("No objectives in this view.",color=Muted)}
+                                            items(quests,key={it.optInt("id")}) { q ->
+                                                QuestActionCard(q,!busy&&!writing,motion,walk={navigate(walking)},train={navigate(tabs[2])},health={navigate(extras.first{it.path=="health"})},water={amount->mutate("health/water",payload("amount_ml" to amount,"client_operation_id" to UUID.randomUUID().toString()),announce="Water logged")},claim={mutate("quests/"+q.optInt("id")+"/claim",announce="Reward claimed")})
+                                            }
+                                            item{TextButton(onClick={web("/missions")}){Text("Full quest history on web")}}
                                         }
                                         "workouts" -> {
                                             val active = current.optJSONObject("activeWorkout")
@@ -371,7 +377,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             } }
                                         }
                                         "health" -> {
-                                            item { Heading("RECOVERY CHAMBER","Fuel, rest and hydration") }
+                                            item { Heading("RECOVERY CHAMBER","Fuel, rest and hydration");GameButton("Walking tracker & history",{navigate(walking)}) }
                                             item { PanelCard {
                                                 val water=current.obj("hydration")
                                                 Meter("Water (mL)",water.optInt("consumedMl"),water.optInt("targetMl"),motion)
@@ -380,6 +386,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                     Button(onClick={mutate("health/water",payload("amount_ml" to 500))},enabled=!busy&&!writing,modifier=Modifier.weight(1f)){Text("+500 mL")}
                                                 }
                                                 Text("Log what you actually drink; rest and hydration are not competitive.",color=Muted,fontSize=12.sp)
+                                                water.rows("logs").forEach { log -> Row(verticalAlignment=Alignment.CenterVertically){Text(log.optInt("amountMl").toString()+" mL · "+log.optString("loggedAt"),Modifier.weight(1f));TextButton(onClick={mutate("health/water/"+log.optInt("id"),method="DELETE",announce="Water log removed")},enabled=!busy&&!writing){Text("Remove")}} }
                                             } }
                                             item { PanelCard { var steps by remember { mutableStateOf("") }; Text("Steps today",fontWeight=FontWeight.Bold); NumberField("Actual steps",steps,{steps=it});GameButton("Save step total",{mutate("health/steps",payload("steps" to steps.toIntOrNull()))},steps.toIntOrNull()?.let{it in 0..200000}==true&&!writing&&!busy) } }
                                             item { PanelCard {

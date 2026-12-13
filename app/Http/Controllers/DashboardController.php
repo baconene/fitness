@@ -338,7 +338,7 @@ class DashboardController extends Controller
                 'id' => $quest->id,
                 'status' => $quest->status,
                 'name' => $quest->questTemplate?->name ?? 'Quest',
-                'current' => (int) ($quest->progress?->current_value ?? 0),
+                'current' => (float) ($quest->progress?->current_value ?? 0),
                 'target' => (int) ($quest->questTemplate?->target_value ?? 1),
                 'xpReward' => (int) ($quest->questTemplate?->xp_reward_base ?? 0),
             ])

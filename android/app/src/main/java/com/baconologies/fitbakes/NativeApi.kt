@@ -97,7 +97,9 @@ class TokenVault(context: Context) {
         prefs.edit().putString("token", Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
 
-    fun clear() { prefs.edit().remove("token").apply() }
+    fun account():String=prefs.getString("account","").orEmpty()
+    fun setAccount(value:String){prefs.edit().putString("account",value).apply()}
+    fun clear() { prefs.edit().remove("token").remove("account").apply() }
 }
 
 fun progressFraction(current: Int, required: Int): Float = if (required <= 0) 0f else (current.toFloat() / required).coerceIn(0f, 1f)
