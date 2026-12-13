@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: php artisan test --filter='NativeMobileApiTest|HunterDashboardTest|WalkingActivityTest|M6QuestSystemTest|StepTrackingTest'
+      - run: php artisan test --filter='NativeMobileApiTest|HunterDashboardTest|WalkingActivityTest|M6QuestSystemTest|StepTrackingTest|TrainingJournalTest'
   build:
     needs: api-tests
     runs-on: ubuntu-latest
@@ -91,7 +91,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 20 "${FITBAKES_BASE_URL%/}/api/mobile/v1/capabilities" | jq -e '.questHubWalkingV1 == true'
+          curl --fail --silent --show-error --max-time 20 "${FITBAKES_BASE_URL%/}/api/mobile/v1/capabilities" | jq -e '.questHubWalkingV1 == true and .trainingJournalV1 == true'
       - name: Publish APK
         if: github.ref == 'refs/heads/main'
         shell: bash

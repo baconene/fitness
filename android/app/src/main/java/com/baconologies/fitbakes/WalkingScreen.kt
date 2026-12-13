@@ -42,7 +42,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 class HealthPrivacyActivity:Activity(){
-    override fun onCreate(state:Bundle?){super.onCreate(state);setContentView(TextView(this).apply{setPadding(32,32,32,32);text="Fitbakes reads steps and distance only when you choose Sync Health Connect. Aggregated totals are stored in your Laravel account. No raw routes or unrelated health records are uploaded. Revoke access in Health Connect settings."})}
+    override fun onCreate(state:Bundle?){super.onCreate(state);setContentView(TextView(this).apply{setPadding(32,32,32,32);text="Fitbakes reads steps and distance only when you choose Sync Health Connect. Aggregated totals are saved in your Fitbakes account. No raw routes or unrelated health records are uploaded. Revoke access in Health Connect settings."})}
 }
 
 @Composable fun WalkingScreen(account:String,token:String,back:()->Unit){

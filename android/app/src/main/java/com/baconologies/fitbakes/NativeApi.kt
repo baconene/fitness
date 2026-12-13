@@ -57,12 +57,12 @@ class NativeApi {
                     throw ApiError(status, first ?: when (status) {
                         401 -> "Please sign in again."
                         403 -> "This action is not available for your account."
-                        409 -> "Complete onboarding on the website, then refresh."
+                        409 -> "Complete your hunter awakening and return."
                         429 -> "Too many requests. Try again shortly."
-                        else -> "Server request failed (HTTP $status)."
+                        else -> "Unable to complete this action."
                     })
                 }
-                data ?: throw IOException("The mobile API returned an unexpected response. Check the Laravel deployment.")
+                data ?: throw IOException("Unable to load your records.")
             } finally {
                 connection.disconnect()
             }
