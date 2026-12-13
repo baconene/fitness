@@ -19,12 +19,13 @@ class TrainingJournalController extends Controller
         $start = Carbon::create($data['year'] ?? $today->year, $data['month'] ?? $today->month, 1, 0, 0, 0, $user->timezone());
         $end = $start->copy()->addMonth();
         $workouts = $user->workouts()->where(function ($q) use ($start,$end) {
-            $q->whereBetween('scheduled_date',[$start->toDateString(),$end->copy()->subDay()->toDateString()])
-              ->orWhere(function($q)use($start,$end){$q->where('started_at','>=',$start->copy()->utc())->where('started_at','<',$end->copy()->utc());});
-        })->get(['id','name','status','scheduled_date','started_at']);
+            $q->where(function($q)use($start,$end){$q->whereDate('scheduled_date','>=',$start->toDateString())->whereDate('scheduled_date','<',$end->toDateString());})
+              ->orWhere(function($q)use($start,$end){$q->where('started_at','>=',$start->copy()->utc())->where('started_at','<',$end->copy()->utc());})
+              ->orWhere(function($q)use($start,$end){$q->where('completed_at','>=',$start->copy()->utc())->where('completed_at','<',$end->copy()->utc());});
+        })->get(['id','name','status','scheduled_date','started_at','completed_at']);
         $days = [];
         foreach ($workouts as $workout) {
-            $dates = array_unique(array_filter([$workout->scheduled_date?->toDateString(),$workout->started_at?->copy()->setTimezone($user->timezone())->toDateString()]));
+            $dates = array_unique(array_filter([$workout->scheduled_date?->toDateString(),$workout->started_at?->copy()->setTimezone($user->timezone())->toDateString(),$workout->completed_at?->copy()->setTimezone($user->timezone())->toDateString()]));
             foreach ($dates as $date) {
                 if ($date >= $start->toDateString() && $date < $end->toDateString()) $days[$date][] = ['id'=>$workout->id,'name'=>$workout->name,'status'=>$workout->status];
             }

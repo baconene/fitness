@@ -5,7 +5,9 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +32,7 @@ fun questProgress(current:Double,target:Double):Float=if(target<=0)0f else (curr
 private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd('0').trimEnd('.')
 
 @Composable fun QuestSummary(summary:JSONObject,motion:Boolean){
-    Row(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(16.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+    Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1A2C48),surface)),CutCornerShape(12.dp)).border(1.dp,Color(0xFF426387),CutCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
         listOf("daily","weekly").forEach{type->
             val group=summary.obj(type);val total=group.optInt("total");val done=group.optInt("completed")
             val value by animateFloatAsState(questProgress(done.toDouble(),total.toDouble()),if(motion)tween(450)else snap(),label=type)
@@ -53,7 +55,7 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
     val active=q.clean("status")=="Active"
     var custom by remember{mutableStateOf(false)}
     var amount by remember{mutableStateOf("")}
-    Column(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(16.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF182D49),surface)),CutCornerShape(topStart=12.dp,bottomEnd=12.dp)).border(1.dp,tone.copy(alpha=.45f),CutCornerShape(topStart=12.dp,bottomEnd=12.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(q.clean("category").uppercase().ifBlank{q.clean("type").uppercase()},color=tone,fontSize=11.sp,fontWeight=FontWeight.Bold);Text("+"+q.optInt("xp")+" XP",color=gold,fontSize=12.sp)}
         Text(q.clean("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
         val hint=q.clean("description").ifBlank{q.obj("tracking").clean("hint")}

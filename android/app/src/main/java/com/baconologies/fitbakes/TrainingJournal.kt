@@ -78,7 +78,18 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
         if(monthData==null&&!monthError)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(monthError)JournalCard{Text("Unable to load the training schedule.",color=muted);TextButton(onClick={retry++}){Text("Try again")}}
         if(monthData!=null&&upcoming.isEmpty())JournalCard{Text("No upcoming workouts planned.",color=muted);Text("Choose a date or create a workout below.",fontSize=12.sp,color=muted)}
-        upcoming.forEach{workout->WorkoutJournalCard(workout,"UPCOMING",enabled&&active==null&&workout.clean("date")<=today,openWorkout,viewWorkout)}
+        if(upcoming.isNotEmpty()){
+            val next=upcoming.first()
+            WorkoutJournalCard(next,"NEXT WORKOUT",enabled&&active==null&&next.clean("date")<=today,openWorkout,viewWorkout)
+            if(upcoming.size>1)JournalCard{
+                Text("Later sessions",color=blue,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                upcoming.drop(1).forEach{workout->
+                    TextButton(onClick={val date=workout.clean("date");if(date.isNotBlank()){selected=date;monthKey=YearMonth.from(LocalDate.parse(date)).toString()}},modifier=Modifier.fillMaxWidth()){
+                        Row(Modifier.fillMaxWidth()){Text(workout.clean("name"),Modifier.weight(1f));Text(workout.clean("date"),color=muted,fontSize=12.sp)}
+                    }
+                }
+            }
+        }
         val month=monthKey.takeIf{it.isNotBlank()}?.let{YearMonth.parse(it)}
         if(month!=null)JournalCard{
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){

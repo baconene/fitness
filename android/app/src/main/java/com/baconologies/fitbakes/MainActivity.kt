@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -73,7 +72,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         vault = TokenVault(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, onPrimary = Ink, secondary = Violet, background = Ink, surface = Panel, onSurface = White, onBackground = White)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, onPrimary = Ink, secondary = Violet, background = Ink, surface = Panel, onSurface = White, onBackground = White),shapes=Shapes(extraSmall=CutCornerShape(4.dp),small=CutCornerShape(6.dp),medium=CutCornerShape(10.dp),large=CutCornerShape(14.dp),extraLarge=CutCornerShape(18.dp))) {
                 HunterApp(vault, resumeTick, { openWeb(it) }, { openExternal(it) })
             }
         }
@@ -234,7 +233,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     Text("FITBAKES  /  SYSTEM", color=Cyan,fontSize=12.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                     if(busy||writing)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Cyan)
                 }
-                if (busy || writing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = Panel)
+                if (writing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = Panel)
                 if (update.isNotBlank()) {
                     TextButton(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
                 }
