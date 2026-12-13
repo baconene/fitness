@@ -126,6 +126,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     var update by remember { mutableStateOf("") }
     var lastUpdateCheck by remember { mutableLongStateOf(0L) }
     val motion = ValueAnimator.areAnimatorsEnabled()
+    val liveScreen = screen.path.startsWith("workouts/") && screen.path.endsWith("/live")
     fun resetSession() { scope.launch { drawer.close() }; context.stopService(Intent(context,WalkingService::class.java)); account=""; vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; feedback = ""; restUntil = 0; lastLevel = 0 }
     fun navigate(next: Screen) {
         if (writing) return
@@ -192,7 +193,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     BackHandler(enabled = token.isNotBlank() && (screen != lobby || drawer.isOpen)) {
         if(drawer.isOpen)scope.launch{drawer.close()} else if (!writing) navigate(if (screen.path.startsWith("workouts/")) tabs[2] else if(screen.path=="walking/sessions") tabs[1] else lobby)
     }
-    ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=token.isNotBlank()&&!writing&&!onboarding,drawerContent={
+    ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=token.isNotBlank()&&!writing&&!onboarding&&!liveScreen,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF0A1428),drawerContentColor=White,modifier=Modifier.widthIn(max=310.dp)){
             Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text("SYSTEM MENU",color=Cyan,letterSpacing=3.sp,fontSize=12.sp,fontWeight=FontWeight.Bold)
@@ -228,6 +229,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     }
                 }
             } else {
+                if(!liveScreen || onboarding){
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick={scope.launch{drawer.open()}},enabled=!writing&&!onboarding){Text("☰",fontSize=24.sp,color=Cyan,modifier=Modifier.semantics{contentDescription="Open navigation menu"})}
                     Text("FITBAKES  /  SYSTEM", color=Cyan,fontSize=12.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -240,6 +242,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 if (feedback.isNotBlank()) Text(feedback, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp))
                 if (notice.isNotBlank()) {
                     Text(notice, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                }
                 }
                 if (onboarding) {
                     Column(Modifier.weight(1f).padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -255,6 +258,15 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             screen.path == "walking/sessions" -> WalkingScreen(account, token, {navigate(tabs[1])})
                             current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 if (busy) CircularProgressIndicator(color = Cyan) else GameButton("Try again", { refresh++ })
+                            }
+                            liveScreen -> key(screen.path) {
+                                LiveTrainingHud(current, motion, !busy&&!writing, restRemaining, feedback, notice,
+                                    onLeave={navigate(tabs[2])}, onHome={navigate(lobby)}, onQuests={navigate(tabs[1])},
+                                    onDismissRest={restUntil=0;restRemaining=0},
+                                    onStart={id->mutate("workouts/$id/start")},
+                                    onFinish={id->mutate("workouts/$id/complete",announce="Workout saved")},
+                                    onSave={id,setId,body,rest->mutate("workouts/$id/sets/$setId/complete",body,announce="Set recorded",restSeconds=rest)},
+                                    onAdd={id,exercise,sets->mutate("workouts/$id/exercises",payload("exercise_id" to exercise,"sets" to sets),announce="Exercise added")})
                             }
                             else -> key(screen.path) {
                                 Box(Modifier.fillMaxSize()){
@@ -425,88 +437,14 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             items(current.rows("items")){ item->PanelCard{Text(item.optString("title",item.optString("name","Scheduled activity")),fontWeight=FontWeight.Bold);Text(item.optString("type"),color=Muted)} }
                                             item {GameButton("Full calendar",{web("/calendar")})}
                                         }
-                                        else -> if(screen.path.startsWith("workouts/")) {
-                                            val workout=current.obj("workout")
-                                            val id=workout.optInt("id")
-                                            val status=workout.optString("status")
-                                            val completed=status=="completed"
-                                            val exercises=workout.rows("workout_exercises")
-                                            val allSets=exercises.flatMap{it.rows("workout_sets")}
-                                            val doneCount=allSets.count{it.setDone()}
-                                            val nextExercise=exercises.firstOrNull{ex->ex.rows("workout_sets").any{!it.setDone()}}
-                                            val nextSet=nextExercise?.rows("workout_sets")?.firstOrNull{!it.setDone()}
-                                            item {
-                                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                                    Column(Modifier.weight(1f)){Heading(if(completed)"WORKOUT COMPLETE" else "LIVE WORKOUT",workout.optString("name","Training"))}
-                                                    if(status=="in_progress") WorkoutElapsed(workout.optString("started_at"))
-                                                }
-                                                Meter("Sets completed",doneCount,allSets.size,motion)
-                                            }
-                                            if(completed) {
-                                                item { PanelCard {
-                                                    Text("✦  MISSION CLEARED",color=Gold,fontSize=23.sp,fontWeight=FontWeight.Bold)
-                                                    Text("Saved to your training history.",color=Muted)
-                                                    Text("Set XP earned: "+workout.optInt("total_xp_awarded"),fontSize=20.sp,color=Cyan)
-                                                    Text("Sets completed: $doneCount",color=White)
-                                                    val hunter=current.obj("hunter")
-                                                    Meter("Level "+hunter.optInt("level")+" XP",hunter.optInt("currentXp"),hunter.optInt("requiredXp"),motion)
-                                                    GameButton("Return home",{navigate(lobby)})
-                                                    TextButton(onClick={navigate(tabs[1])}){Text("Check quest rewards")}
-                                                } }
-                                            } else if(status=="planned" || status=="paused") {
-                                                item{GameButton("Start workout",{mutate("workouts/$id/start")},!writing&&!busy)}
-                                            } else if(status=="in_progress") {
-                                                if(restRemaining>0) item { PanelCard {
-                                                    Text("REST & RECOVER",color=Cyan,fontWeight=FontWeight.Bold)
-                                                    Text("%02d:%02d".format(restRemaining/60,restRemaining%60),fontSize=42.sp,fontWeight=FontWeight.Black)
-                                                    Text("Take additional rest whenever you need it.",color=Muted)
-                                                    TextButton(onClick={restUntil=0;restRemaining=0}){Text("Dismiss timer")}
-                                                } }
-                                                if(nextExercise!=null && nextSet!=null) {
-                                                    item { PanelCard {
-                                                        val exercise=nextExercise.obj("exercise")
-                                                        val timed=exercise.optString("exercise_type") in listOf("cardio","mobility","stretching")
-                                                        Text("EXERCISE "+(exercises.indexOf(nextExercise)+1)+" / "+exercises.size+"  ·  SET "+nextSet.optInt("set_number")+" / "+nextExercise.rows("workout_sets").size,color=Cyan,fontSize=12.sp)
-                                                        Text(exercise.optString("name","Exercise"),fontSize=24.sp,fontWeight=FontWeight.Bold)
-                                                        val target=nextExercise.optString("target_reps","").takeUnless{it=="null"}.orEmpty()
-                                                        if(target.isNotBlank()&&!timed)Text("Planned reps: $target",color=Muted)
-                                                        val previous=nextExercise.optJSONObject("previous_set")
-                                                        if(previous!=null&&!timed)Text("Previous: "+previous.optInt("reps_completed")+" reps · "+previous.optString("weight_kg")+" kg",color=Muted,fontSize=13.sp)
-                                                        val instructions=exercise.optString("instructions","").takeUnless{it=="null"}.orEmpty()
-                                                        ExerciseDemo(exercise.optString("slug"),exercise.optString("name","Exercise"),instructions,motion)
-                                                        
-                                                        key(nextSet.optInt("id")) {SetEntry(nextSet,timed,!busy&&!writing, target, previous, restRemaining>0){body->
-                                                            mutate("workouts/$id/sets/"+nextSet.optInt("id")+"/complete",body,announce="Set recorded",restSeconds=if(doneCount+1<allSets.size)nextExercise.optInt("rest_seconds",60) else 0)
-                                                        }}
-                                                    } }
-                                                }
-                                                if(allSets.isEmpty())item{Text("Add an exercise to start logging sets.",color=Muted)}
-                                                if(allSets.isNotEmpty()&&doneCount==allSets.size)item { PanelCard {
-                                                    Text("All sets recorded",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                                                    GameButton("Finish workout",{mutate("workouts/$id/complete",announce="Workout saved")},!writing&&!busy)
-                                                } }
-                                                item { var edit by remember { mutableStateOf(false) }
-                                                    TextButton(onClick={edit=!edit}){Text(if(edit)"Hide exercise picker" else "+ Add exercise")}
-                                                    if(edit) ExercisePicker(current.rows("exerciseOptions").filter{option->exercises.none{it.optInt("exercise_id")==option.optInt("id")}},!writing&&!busy){ex,sets->
-                                                        mutate("workouts/$id/exercises",payload("exercise_id" to ex.optInt("id"),"sets" to sets),announce="Exercise added")
-                                                    }
-                                                }
-                                            }
-                                            item { var expanded by remember { mutableStateOf(false) }
-                                                TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Hide workout overview" else "View workout overview")}
-                                                if(expanded) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {exercises.forEach{ex->
-                                                    PanelCard{Text(ex.obj("exercise").optString("name"),fontWeight=FontWeight.Bold);val sets=ex.rows("workout_sets");Meter("Sets",sets.count{it.setDone()},sets.size,motion)}
-                                                }}
-                                            }
-                                            if(!completed)item{TextButton(onClick={navigate(tabs[2])},enabled=!writing){Text("Leave workout · progress is saved")}}
-                                        }
+                                        
                                     }
                                 }
                                 }
                             }
                         }
                     }
-                    NavigationBar(containerColor=Panel) {
+                    if(!liveScreen) NavigationBar(containerColor=Panel) {
                         tabs.forEach { tab ->
                             val selected=screen==tab || (tab.path=="workouts"&&screen.path.startsWith("workouts/"))
                             NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF243955),selectedTextColor=Cyan,unselectedTextColor=Muted))
@@ -601,9 +539,9 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
 @Composable private fun NumberField(label:String,value:String,change:(String)->Unit,decimal:Boolean=false){
     OutlinedTextField(value,change,label={Text(label)},keyboardOptions=KeyboardOptions(keyboardType=if(decimal)KeyboardType.Decimal else KeyboardType.Number),modifier=Modifier.fillMaxWidth(),singleLine=true)
 }
-private fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is_completed")==1
+internal fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is_completed")==1
 
-@Composable private fun ExercisePicker(exercises:List<JSONObject>,enabled:Boolean,add:(JSONObject,Int)->Unit){
+@Composable internal fun ExercisePicker(exercises:List<JSONObject>,enabled:Boolean,add:(JSONObject,Int)->Unit){
     var query by remember{mutableStateOf("")};var selection by remember{mutableStateOf<JSONObject?>(null)};var sets by remember{mutableStateOf("3")}
     OutlinedTextField(query,{query=it;selection=null},label={Text("Find an exercise")},modifier=Modifier.fillMaxWidth(),singleLine=true)
     if(selection==null) {
@@ -638,64 +576,6 @@ private fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is_
         }
     }
 }
-@Composable private fun SetEntry(set:JSONObject,timed:Boolean,enabled:Boolean,target:String,previous:JSONObject?,resting:Boolean,submit:(JSONObject)->Unit){
-    val done=set.setDone()
-    var reps by rememberSaveable { mutableIntStateOf(0) }
-    var weight by rememberSaveable { mutableStateOf("") }
-    var distance by rememberSaveable { mutableStateOf("") }
-    var manual by rememberSaveable { mutableStateOf(false) }
-    var runningSince by rememberSaveable { mutableLongStateOf(0L) }
-    var accumulated by rememberSaveable { mutableLongStateOf(0L) }
-    var elapsed by remember { mutableIntStateOf(0) }
-    val requestId=rememberSaveable{UUID.randomUUID().toString()}
-    val haptic=LocalHapticFeedback.current
-    LaunchedEffect(runningSince,accumulated){
-        do {
-            elapsed=elapsedSeconds(accumulated,runningSince,android.os.SystemClock.elapsedRealtime())
-            if(runningSince==0L||elapsed>=86400)break
-            delay(200)
-        } while(true)
-    }
-    fun pauseTimer(){if(runningSince>0){accumulated+=(android.os.SystemClock.elapsedRealtime()-runningSince).coerceAtLeast(0);runningSince=0}}
-    if(done){Text("Set recorded",color=Muted);return}
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-        Text(if(timed)"ACTIVE TIME" else "SET TIMER",color=Muted,fontSize=11.sp,fontWeight=FontWeight.Bold)
-        Text(formatTrainingTime(elapsed),fontSize=25.sp,color=Cyan,fontWeight=FontWeight.Bold)
-    }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        OutlinedButton(onClick={if(runningSince>0)pauseTimer() else runningSince=android.os.SystemClock.elapsedRealtime()},enabled=enabled,modifier=Modifier.weight(1f)){Text(if(runningSince>0)"Pause" else if(elapsed>0)"Resume timer" else "Start timer")}
-        OutlinedButton(onClick={runningSince=0;accumulated=0;elapsed=0},enabled=enabled){Text("Reset")}
-    }
-    if(!timed){
-        Text("REP COUNTER"+if(target.isNotBlank())" · TARGET $target" else "",color=Cyan,fontSize=12.sp,fontWeight=FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            OutlinedButton(onClick={reps=(reps-1).coerceAtLeast(0)},enabled=enabled&&reps>0,modifier=Modifier.size(56.dp),contentPadding=PaddingValues(0.dp)){Text("−",fontSize=27.sp)}
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                Text(reps.toString(),fontSize=48.sp,fontWeight=FontWeight.Black,color=White)
-                Text("reps performed",fontSize=12.sp,color=Muted)
-            }
-            Button(onClick={reps=(reps+1).coerceAtMost(999);haptic.performHapticFeedback(HapticFeedbackType.LongPress)},enabled=enabled&&reps<999,modifier=Modifier.size(64.dp),contentPadding=PaddingValues(0.dp),colors=ButtonDefaults.buttonColors(containerColor=Cyan,contentColor=Ink)){Text("+",fontSize=32.sp)}
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            TextButton(onClick={manual=!manual}){Text(if(manual)"Hide manual entry" else "Enter reps")}
-            TextButton(onClick={reps=0},enabled=enabled&&reps>0){Text("Reset reps")}
-        }
-        if(manual)NumberField("Actual repetitions",if(reps==0)"" else reps.toString(),{value->if(value.isEmpty())reps=0 else value.toIntOrNull()?.takeIf{it in 0..999}?.let{reps=it}})
-        NumberField("Weight (kg, optional)",weight,{weight=it},true)
-        val prior=previous?.optString("weight_kg")?.takeIf{it!="null"&&it.toDoubleOrNull()!=null}
-        if(prior!=null)TextButton(onClick={weight=prior},enabled=enabled){Text("Use previous weight: $prior kg")}
-    } else {
-        Text("Record the actual active duration; pause the timer whenever you stop.",color=Muted,fontSize=13.sp)
-        NumberField("Distance (km, optional)",distance,{distance=it},true)
-    }
-    if(resting)Text("Rest timer is running. Start when you feel ready.",color=Gold,fontSize=12.sp)
-    GameButton("Save set & continue",{
-        val actual=elapsedSeconds(accumulated,runningSince,android.os.SystemClock.elapsedRealtime())
-        pauseTimer()
-        submit(payload("reps" to if(timed)null else reps,"duration_seconds" to if(actual>0)actual else null,"weight" to weight.toDoubleOrNull(),"distance_km" to distance.toDoubleOrNull(),"idempotency_key" to requestId))
-    },enabled&&(if(timed)elapsed in 1..86400 else reps in 1..999)&& (weight.isBlank()||weight.toDoubleOrNull()?.let{it in 0.0..9999.99}==true) && (distance.isBlank()||distance.toDoubleOrNull()?.let{it in 0.0..1000.0}==true))
-}
-
 @Composable private fun MealPicker(foods:List<JSONObject>,enabled:Boolean,add:(Int,String,Double)->Unit){
     PanelCard{
         var query by remember{mutableStateOf("")};var food by remember{mutableStateOf<JSONObject?>(null)};var meal by remember{mutableStateOf("breakfast")};var servings by remember{mutableStateOf("1")}

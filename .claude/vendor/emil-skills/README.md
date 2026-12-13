@@ -1,0 +1,1 @@
+Selected upstream MIT-licensed skills, pinned to 8660acef2380863cd8a6f40febd208e4f396d0d2 from https://github.com/emilkowalski/skills. Consult as reference; adapt web-specific guidance to native Compose; no web runtime dependency.

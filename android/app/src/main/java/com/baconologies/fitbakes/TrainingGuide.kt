@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
@@ -52,7 +55,7 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
     }
 }
 
-@Composable fun ExerciseDemo(rawSlug:String,name:String,instructions:String,motion:Boolean){
+@Composable fun ExerciseDemo(rawSlug:String,name:String,instructions:String,motion:Boolean,modifier:Modifier=Modifier,compact:Boolean=false){
     val context=LocalContext.current
     val slug=exerciseAssetSlug(rawSlug)
     val guide=remember(context,slug){runCatching{context.assets.open("exercise-guidance.json").bufferedReader().use{JSONObject(it.readText())}.optString(slug.orEmpty())}.getOrDefault("")}
@@ -64,18 +67,26 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
         if(android.os.Build.VERSION.SDK_INT>=28)add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
     }.build()}
     DisposableEffect(imageLoader){onDispose{imageLoader.shutdown()}}
+    var showGuide by remember(slug){mutableStateOf(false)}
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-        Text("MOVEMENT DEMONSTRATION",fontSize=11.sp,color=GuideCyan,fontWeight=FontWeight.Bold)
+        Text(if(compact)"DEMONSTRATION" else "MOVEMENT DEMONSTRATION",fontSize=11.sp,color=GuideCyan,fontWeight=FontWeight.Bold)
         if(hasGif) TextButton(onClick={playing=!playing;failed=false}){Text(if(playing)"Pause demo" else "Play demo",fontSize=12.sp)}
     }
     if((hasGif&&playing&&!failed)||hasPoster){
         val extension=if(hasGif&&playing&&!failed)"gif" else "png"
-        Box(Modifier.fillMaxWidth().aspectRatio(5f/3f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF080E1C)),contentAlignment=Alignment.Center){
+        Box((if(compact)Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(5f/3f)).clip(RoundedCornerShape(12.dp)).background(Color(0xFF080E1C)),contentAlignment=Alignment.Center){
             AsyncImage(model=ImageRequest.Builder(context).data("file:///android_asset/$slug.$extension").build(),imageLoader=imageLoader,contentDescription="$name movement demonstration",contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize(),onError={if(extension=="gif"){failed=true;playing=false}})
         }
     } else Text("Movement demonstration unavailable for this exercise.",color=GuideMuted,fontSize=13.sp)
-    Text("HOW TO PERFORM",color=GuideCyan,fontSize=12.sp,fontWeight=FontWeight.Bold)
-    if(guide.isNotBlank())Text(guide,color=Color(0xFFF0F5FF),fontSize=14.sp,lineHeight=20.sp)
-    if(instructions.isNotBlank()&&instructions.trim()!=guide.trim())Text(instructions,color=GuideMuted,fontSize=14.sp,lineHeight=20.sp)
-    if(guide.isBlank()&&instructions.isBlank())Text("No exercise-specific instructions are available. Ask a qualified trainer before attempting an unfamiliar movement.",color=GuideMuted,fontSize=13.sp)
+    val fullGuide=listOf(guide,instructions).filter{it.isNotBlank()&&it!="null"}.distinct().joinToString("\n\n").ifBlank{"No exercise-specific instructions available. Ask a qualified trainer before attempting unfamiliar movements."}
+    if(compact){
+        TextButton(onClick={showGuide=true},contentPadding=PaddingValues(horizontal=0.dp),modifier=Modifier.heightIn(min=48.dp)){Text("How to perform ›",color=GuideCyan,fontSize=13.sp)}
+        Text(fullGuide,color=Color(0xFFF0F5FF),fontSize=12.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+    }else{
+        Text("HOW TO PERFORM",color=GuideCyan,fontSize=12.sp,fontWeight=FontWeight.Bold)
+        Text(fullGuide,color=GuideMuted,fontSize=14.sp,lineHeight=20.sp)
+    }
+    }
+    if(showGuide)AlertDialog(onDismissRequest={showGuide=false},title={Text(name)},text={Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())){Text(fullGuide)}},confirmButton={TextButton(onClick={showGuide=false}){Text("Done")}})
 }
