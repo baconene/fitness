@@ -32,7 +32,7 @@ fun questProgress(current:Double,target:Double):Float=if(target<=0)0f else (curr
 private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd('0').trimEnd('.')
 
 @Composable fun QuestSummary(summary:JSONObject,motion:Boolean){
-    Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1A2C48),surface)),CutCornerShape(12.dp)).border(1.dp,Color(0xFF426387),CutCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+    Row(Modifier.fillMaxWidth().systemFrame(cyan,true).padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
         listOf("daily","weekly").forEach{type->
             val group=summary.obj(type);val total=group.optInt("total");val done=group.optInt("completed")
             val value by animateFloatAsState(questProgress(done.toDouble(),total.toDouble()),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label=type)
@@ -55,7 +55,7 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
     val active=q.clean("status")=="Active"
     var custom by remember{mutableStateOf(false)}
     var amount by remember{mutableStateOf("")}
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF182D49),surface)),CutCornerShape(topStart=12.dp,bottomEnd=12.dp)).border(1.dp,tone.copy(alpha=.45f),CutCornerShape(topStart=12.dp,bottomEnd=12.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+    SystemPanel(tone,ornate=true){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(q.clean("category").uppercase().ifBlank{q.clean("type").uppercase()},color=tone,fontSize=11.sp,fontWeight=FontWeight.Bold);Text("+"+q.optInt("xp")+" XP",color=gold,fontSize=12.sp)}
         Text(q.clean("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
         val hint=q.clean("description").ifBlank{q.obj("tracking").clean("hint")}
@@ -65,11 +65,11 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
         if(!active)Text(if(q.clean("status")=="Completed")"✓ Reward claimed" else q.clean("status"),color=if(q.clean("status")=="Completed")gold else muted,fontSize=12.sp)
         else if(q.optBoolean("claimable"))SystemAction("Claim reward",claim,Modifier.fillMaxWidth(),enabled,gold,motion)
         else when(action){
-            "water"->{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(250,500).forEach{ml->OutlinedButton(onClick={water(ml)},enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(3.dp)){Text("+$ml mL",fontSize=12.sp)}};OutlinedButton(onClick={custom=true},modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(3.dp)){Text("Custom",fontSize=12.sp)}}
+            "water"->{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(250,500).forEach{ml->SystemAction("+$ml mL",{water(ml)},Modifier.weight(1f),enabled,tone,motion,secondary=true)};SystemAction("Custom",{custom=true},Modifier.weight(1f),enabled,tone,motion,secondary=true)}
                 TextButton(onClick=health){Text("Review water logs")}}
-            "walk","steps"->{Button(onClick=walk,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(action=="steps")"Track walk / sync steps" else "Start walking")};TextButton(onClick=walk){Text("Manual log & history")}}
-            "train"->Button(onClick=train,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Start / resume workout")}
-            "measurement"->Button(onClick=health,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Log measurement")}
+            "walk","steps"->{SystemAction(if(action=="steps")"Track walk / sync steps" else "Start walking",walk,Modifier.fillMaxWidth(),enabled,tone,motion);TextButton(onClick=walk){Text("Manual log & history")}}
+            "train"->SystemAction("Start / resume workout",train,Modifier.fillMaxWidth(),enabled,tone,motion)
+            "measurement"->SystemAction("Log measurement",health,Modifier.fillMaxWidth(),enabled,tone,motion)
             else->Text("Progress updates from eligible recorded activity. No direct action available.",color=muted,fontSize=12.sp)
         }
     }

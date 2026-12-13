@@ -40,10 +40,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
     return (0 until cells).map{start.plusDays(it.toLong())}
 }
 
-@Composable private fun JournalCard(content:@Composable ColumnScope.()->Unit){
-    val shape=CutCornerShape(topStart=12.dp,bottomEnd=12.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFF172942),Color(0xFF0B1426)))).border(1.dp,Color(0xFF426387),shape).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
-}
+@Composable private fun JournalCard(content:@Composable ColumnScope.()->Unit){SystemPanel(content=content)}
 
 @Composable fun TrainingJournal(token:String,refresh:Int,resumeTick:Int,motion:Boolean,enabled:Boolean,openWorkout:(Int,String)->Unit,viewWorkout:(Int)->Unit){
     val api=remember{NativeApi()}
@@ -204,7 +201,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
         }
         if(exercises.isNotEmpty())TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Show less" else "View exercise details")}
         if(status=="completed")Text("+"+workout.optInt("xp")+" XP earned",color=gold)
-        if(status in listOf("planned","paused","in_progress")&&enabled&&total>0)Button(onClick={openWorkout(id,status)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(status=="in_progress")"Continue workout" else "Start workout")}
+        if(status in listOf("planned","paused","in_progress")&&enabled&&total>0)SystemAction(if(status=="in_progress")"Continue workout" else "Start workout",{openWorkout(id,status)},Modifier.fillMaxWidth())
         else if(status in listOf("planned","paused","completed","in_progress"))TextButton(onClick={viewWorkout(id)}){Text("View workout")}
     }
 }

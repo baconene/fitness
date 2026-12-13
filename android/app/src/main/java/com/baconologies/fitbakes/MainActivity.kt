@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         vault = TokenVault(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, onPrimary = Ink, secondary = Violet, background = Ink, surface = Panel, onSurface = White, onBackground = White),shapes=Shapes(extraSmall=CutCornerShape(4.dp),small=CutCornerShape(6.dp),medium=CutCornerShape(10.dp),large=CutCornerShape(14.dp),extraLarge=CutCornerShape(18.dp))) {
+            FitbakesTheme {
                 HunterApp(vault, resumeTick, { openWeb(it) }, { openExternal(it) })
             }
         }
@@ -200,7 +200,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 Text("Hunter's domain",fontSize=24.sp,fontWeight=FontWeight.Bold)
                 HorizontalDivider(color=Rim,modifier=Modifier.padding(vertical=8.dp))
                 (tabs+extras).forEach{entry->
-                    NavigationDrawerItem(label={Text(entry.label)},selected=screen==entry,onClick={navigate(entry);scope.launch{drawer.close()}},icon={Text(entry.glyph,color=Cyan,fontSize=20.sp)})
+                    NavigationDrawerItem(label={Text(entry.label)},selected=screen==entry,onClick={navigate(entry);scope.launch{drawer.close()}},icon={Text(entry.glyph,color=Cyan,fontSize=20.sp)},shape=CutCornerShape(4.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=White))
                 }
                 HorizontalDivider(color=Rim)
                 TextButton(onClick={scope.launch{drawer.close()};web("/programs")}){Text("Training programs")}
@@ -255,7 +255,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     Box(Modifier.weight(1f)) {
                         val current = data
                         when {
-                            screen.path == "walking/sessions" -> WalkingScreen(account, token, {navigate(tabs[1])})
+                            screen.path == "walking/sessions" -> Box(Modifier.fillMaxSize()){SystemBackdrop(rememberLazyListState(),false);WalkingScreen(account, token, {navigate(tabs[1])})}
                             current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 if (busy) CircularProgressIndicator(color = Cyan) else GameButton("Try again", { refresh++ })
                             }
@@ -380,8 +380,8 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                 val water=current.obj("hydration")
                                                 Meter("Water (mL)",water.optInt("consumedMl"),water.optInt("targetMl"),motion)
                                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                                    Button(onClick={mutate("health/water",payload("amount_ml" to 250))},enabled=!busy&&!writing,modifier=Modifier.weight(1f)){Text("+250 mL")}
-                                                    Button(onClick={mutate("health/water",payload("amount_ml" to 500))},enabled=!busy&&!writing,modifier=Modifier.weight(1f)){Text("+500 mL")}
+                                                    SystemAction("+250 mL",{mutate("health/water",payload("amount_ml" to 250,"client_operation_id" to UUID.randomUUID().toString()))},Modifier.weight(1f),!busy&&!writing,secondary=true)
+                                                    SystemAction("+500 mL",{mutate("health/water",payload("amount_ml" to 500,"client_operation_id" to UUID.randomUUID().toString()))},Modifier.weight(1f),!busy&&!writing,secondary=true)
                                                 }
                                                 Text("Log what you actually drink; rest and hydration are not competitive.",color=Muted,fontSize=12.sp)
                                                 water.rows("logs").forEach { log -> Row(verticalAlignment=Alignment.CenterVertically){Text(log.optInt("amountMl").toString()+" mL · "+log.optString("loggedAt"),Modifier.weight(1f));TextButton(onClick={mutate("health/water/"+log.optInt("id"),method="DELETE",announce="Water log removed")},enabled=!busy&&!writing){Text("Remove")}} }
@@ -434,10 +434,10 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             }
                         }
                     }
-                    if(!liveScreen) NavigationBar(containerColor=Panel) {
+                    if(!liveScreen) NavigationBar(containerColor=Panel,tonalElevation=0.dp) {
                         tabs.forEach { tab ->
                             val selected=screen==tab || (tab.path=="workouts"&&screen.path.startsWith("workouts/"))
-                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF243955),selectedTextColor=Cyan,unselectedTextColor=Muted))
+                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=Muted))
                         }
                     }
                 }

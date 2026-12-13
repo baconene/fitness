@@ -1,6 +1,10 @@
 package com.baconologies.fitbakes
 
 import android.Manifest
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -61,6 +65,9 @@ class HealthPrivacyActivity:Activity(){
     var minutes by remember{mutableStateOf("")}
     var stepText by remember{mutableStateOf("")}
     var syncing by remember{mutableStateOf(false)}
+    var discard by remember{mutableStateOf(false)}
+    var loadVersion by remember{mutableIntStateOf(0)}
+    var activityError by remember{mutableStateOf(false)}
     val permissions=setOf(HealthPermission.getReadPermission(StepsRecord::class),HealthPermission.getReadPermission(DistanceRecord::class))
     fun command(action:String){val i=Intent(context,WalkingService::class.java).setAction(action).putExtra("account",account);if(action=="start")ContextCompat.startForegroundService(context,i) else context.startService(i)}
     fun syncHealth(){
@@ -79,7 +86,7 @@ class HealthPrivacyActivity:Activity(){
                 val distance=aggregate[DistanceRecord.DISTANCE_TOTAL]?.inMeters?.roundToInt()
                 if(steps==null&&distance==null){message="No Health Connect records available today.";return@launch}
                 val result=NativeApi().request("activity/import",token,payload("counted_on" to day.toString(),"steps" to steps,"distance_metres" to distance))
-                daily=result.obj("today");message="Health Connect totals synchronized."
+                daily=result.obj("today");loadVersion++;message="Activity updated."
             }catch(e:CancellationException){throw e}catch(_:Exception){message="Health Connect sync unavailable. Try again or log manually."}finally{syncing=false}
         }
     }
@@ -95,41 +102,68 @@ class HealthPrivacyActivity:Activity(){
         if(request.any{ContextCompat.checkSelfPermission(context,it)!=PackageManager.PERMISSION_GRANTED})permission.launch(request.toTypedArray()) else command("start")
     }
     LaunchedEffect(account){if(account.isNotBlank()){scheduleWalkSync(context,account);while(true){active=store.active();pending=store.pending();delay(700)}}}
-    LaunchedEffect(token,pending.size){try{val response=NativeApi().request("walking/sessions",token);history=response.rows("sessions");daily=response.obj("today");objectives=NativeApi().request("quests?type=all",token).obj("quests").rows("data").filter{metricName(it.clean("metric")) in listOf("distancekm","steps")}}catch(e:CancellationException){throw e}catch(_:Exception){}}
+    LaunchedEffect(token,pending.size,loadVersion){activityError=false;try{val response=NativeApi().request("walking/sessions",token);history=response.rows("sessions");daily=response.obj("today");objectives=NativeApi().request("quests?type=all",token).obj("quests").rows("data").filter{metricName(it.clean("metric")) in listOf("distancekm","steps")}}catch(e:CancellationException){throw e}catch(_:Exception){activityError=true}}
     val now=System.currentTimeMillis()
     val snapshot=active
     val interrupted=snapshot!=null&&now-snapshot.optLong("checkpoint")>3500
     val elapsed=(snapshot?.optLong("activeMs")?:0)/1000
     val distance=snapshot?.optDouble("metres",0.0)?:0.0
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item { TextButton(onClick=back){Text("‹ Quest Hub")};Text("WALKING TRACKER",color=MaterialTheme.colorScheme.primary,fontSize=12.sp);Text("Movement mission",fontSize=27.sp,fontWeight=FontWeight.Bold) }
-        item { Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("TODAY · SYNCED",fontSize=12.sp);Text(if(daily.has("distanceMetres"))String.format(Locale.ROOT,"%.2f km",daily.optDouble("distanceMetres")/1000) else "— km",fontSize=28.sp,fontWeight=FontWeight.Bold)
-            Text(if(daily.has("steps"))daily.optInt("steps").toString()+" steps" else "Steps unavailable")
-            objectives.forEach{quest->val value=quest.optDouble("current",0.0);val target=quest.optDouble("target",0.0);Text(quest.clean("name")+" · "+String.format(Locale.ROOT,"%.2f / %.0f",value,target)+" "+quest.clean("unit"),fontSize=12.sp);LinearProgressIndicator(progress={questProgress(value,target)},modifier=Modifier.fillMaxWidth())}
-            Text("Quest rewards are calculated after sync.",fontSize=12.sp)
-        }} }
-        item { Card(Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Text(if(snapshot==null)"Ready to walk" else if(interrupted)"Interrupted · resume tracking" else if(snapshot.optBoolean("paused"))"Paused" else "Tracking",color=MaterialTheme.colorScheme.primary)
-            Text(formatTrainingTime(elapsed.toInt()),fontSize=42.sp,fontWeight=FontWeight.Black)
-            Text(if(snapshot?.optBoolean("gpsReady")==true)String.format(Locale.ROOT,"%.2f km",distance/1000) else "Distance —",fontSize=30.sp,fontWeight=FontWeight.Bold)
-            Text(if(snapshot?.optBoolean("sensor")==true)snapshot.optInt("steps").toString()+" steps" else "Steps —")
-            Text(if(snapshot?.optBoolean("gpsReady")==true)"GPS distance · filtered fixes" else "GPS distance unavailable / acquiring signal",fontSize=12.sp)
-            if(distance>0&&elapsed>0)Text("Pace "+formatTrainingTime((elapsed/(distance/1000)).toInt())+" / km")
-            if(snapshot==null||interrupted)Button(onClick={begin()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=account.isNotBlank()){Text(if(interrupted)"Resume tracking" else "Start walk")}
-            else{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={command(if(snapshot.optBoolean("paused"))"resume" else "pause")},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text(if(snapshot.optBoolean("paused"))"Resume" else "Pause")};Button(onClick={command("finish")},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Finish walk")}};TextButton(onClick={command("cancel")}){Text("Discard session")}}
+    val cyan=Color(0xFF83E9FF);val muted=Color(0xFFABC4DC);val gold=Color(0xFFFFD48B)
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back){Text("‹ Quests")};Text("SYSTEM / MOVEMENT",color=cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)} }
+        item { SystemPanel(cyan,true){
+            Text("MOVEMENT MISSION",color=cyan,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
+            Text(if(snapshot==null)"Ready to walk" else if(interrupted)"Session interrupted" else if(snapshot.optBoolean("paused"))"Paused" else "Walking",fontSize=22.sp,fontWeight=FontWeight.Bold,color=if(snapshot?.optBoolean("paused")==true)gold else cyan)
+            Box(Modifier.fillMaxWidth().height(172.dp),contentAlignment=Alignment.Center){
+                Canvas(Modifier.size(170.dp)){
+                    val radius=size.width*.43f
+                    drawCircle(cyan.copy(alpha=.10f),radius)
+                    drawCircle(cyan.copy(alpha=.25f),radius,style=Stroke(2.dp.toPx()))
+                    drawCircle(cyan.copy(alpha=.65f),radius*.9f,style=Stroke(1.dp.toPx()))
+                    for(i in 0..11){val angle=i*Math.PI/6;val x=kotlin.math.cos(angle).toFloat();val y=kotlin.math.sin(angle).toFloat();drawLine(cyan.copy(alpha=.5f),androidx.compose.ui.geometry.Offset(center.x+x*radius*.94f,center.y+y*radius*.94f),androidx.compose.ui.geometry.Offset(center.x+x*radius*1.03f,center.y+y*radius*1.03f),1.dp.toPx())}
+                }
+                Column(horizontalAlignment=Alignment.CenterHorizontally){Text("ACTIVE TIME",fontSize=10.sp,color=muted,letterSpacing=1.sp);Text(formatTrainingTime(elapsed.toInt()),fontSize=38.sp,fontWeight=FontWeight.Black,color=Color.White);Text(if(snapshot?.optBoolean("paused")==true)"PAUSED" else if(snapshot==null)"STANDBY" else "SESSION",fontSize=10.sp,color=cyan)}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Column(Modifier.weight(1f).systemFrame(cyan).padding(10.dp)){Text("DISTANCE",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("gpsReady")==true)String.format(Locale.ROOT,"%.2f km",distance/1000)else "— km",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f).systemFrame(cyan).padding(10.dp)){Text("STEPS",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("sensor")==true)snapshot.optInt("steps").toString()else "—",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+            }
+            Text(if(snapshot?.optBoolean("gpsReady")==true)"GPS distance · filtered fixes" else if(snapshot==null)"GPS or step sensor · manual option available" else "GPS distance unavailable / acquiring signal",fontSize=12.sp,color=muted)
+            if(distance>0&&elapsed>0)Text("Pace "+formatTrainingTime((elapsed/(distance/1000)).toInt())+" / km",fontSize=13.sp,color=cyan)
+            if(snapshot==null||interrupted)SystemAction(if(interrupted)"Resume tracking" else "Start walk",{begin()},Modifier.fillMaxWidth(),account.isNotBlank())
+            else{
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    SystemAction(if(snapshot.optBoolean("paused"))"Resume" else "Pause",{command(if(snapshot.optBoolean("paused"))"resume" else "pause")},Modifier.weight(1f),secondary=true)
+                    SystemAction("Finish walk",{command("finish")},Modifier.weight(1f))
+                }
+                TextButton(onClick={discard=true}){Text("Discard session",color=muted)}
+            }
             if(interrupted&&snapshot!=null)TextButton(onClick={val end=snapshot.optLong("checkpoint");if(elapsed>0&&end>snapshot.optLong("started")){store.queue(walkingPayload(snapshot.optString("id"),snapshot.optLong("started"),end,elapsed.toInt(),if(snapshot.optBoolean("sensor"))snapshot.optInt("steps")else null,if(snapshot.optBoolean("gpsReady"))distance.roundToInt()else null,if(snapshot.optBoolean("gpsReady"))"gps"else "sensor"));store.clearActive();scheduleWalkSync(context,account)}}){Text("Save recovered session")}
-            if(interrupted)TextButton(onClick={store.clearActive();active=null}){Text("Discard recovered session")}
-            TextButton(onClick={manual=true},enabled=account.isNotBlank()&&snapshot==null){Text("Log walk manually")}
-        }} }
-        item{Button(onClick={if(HealthConnectClient.getSdkStatus(context)==HealthConnectClient.SDK_AVAILABLE)scope.launch{try{val client=HealthConnectClient.getOrCreate(context);if(client.permissionController.getGrantedPermissions().containsAll(permissions))syncHealth()else healthPermission.launch(permissions)}catch(_:Exception){message="Health Connect unavailable."}}else message="Health Connect is unavailable or needs an update."},enabled=!syncing,modifier=Modifier.fillMaxWidth()){Text(if(syncing)"Syncing…" else "Sync Health Connect")}
-            TextButton(onClick={stepEntry=true}){Text("Enter today's step total")}
-            if(message.isNotBlank())Text(message,fontSize=13.sp)}
+            if(interrupted)TextButton(onClick={discard=true}){Text("Discard recovered session",color=muted)}
+            if(snapshot==null)TextButton(onClick={manual=true},enabled=account.isNotBlank()){Text("Log walk manually")}
+        }}
+        item { SystemPanel(cyan,true){
+            Text("TODAY'S ACTIVITY",fontSize=11.sp,color=cyan,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
+            Text(if(daily.has("distanceMetres"))String.format(Locale.ROOT,"%.2f km",daily.optDouble("distanceMetres")/1000) else "— km",fontSize=28.sp,fontWeight=FontWeight.Bold)
+            Text(if(daily.has("steps"))daily.optInt("steps").toString()+" steps" else "Steps unavailable",color=muted)
+            HorizontalDivider(color=cyan.copy(alpha=.25f))
+            Text("QUEST OBJECTIVES",fontSize=11.sp,color=cyan,letterSpacing=1.sp)
+            objectives.forEach{quest->val value=quest.optDouble("current",0.0);val target=quest.optDouble("target",0.0);Text(quest.clean("name"),fontWeight=FontWeight.Bold,fontSize=14.sp);Text(String.format(Locale.ROOT,"%.2f / %.0f",value,target)+" "+quest.clean("unit"),fontSize=12.sp,color=muted);LinearProgressIndicator(progress={questProgress(value,target)},modifier=Modifier.fillMaxWidth().height(5.dp),color=cyan,trackColor=Color(0xFF294761))}
+            if(activityError){Text("Some activity records could not be loaded.",color=gold,fontSize=12.sp);TextButton(onClick={loadVersion++}){Text("Try again")}}
+            else Text("Quest progress updates after a walk is saved.",fontSize=12.sp,color=muted)
+        }}
+        item{SystemPanel{
+            Text("ACTIVITY SOURCES",fontSize=11.sp,color=cyan,letterSpacing=1.sp)
+            SystemAction(if(syncing)"Updating…" else "Sync Health Connect",{if(HealthConnectClient.getSdkStatus(context)==HealthConnectClient.SDK_AVAILABLE)scope.launch{try{val client=HealthConnectClient.getOrCreate(context);if(client.permissionController.getGrantedPermissions().containsAll(permissions))syncHealth()else healthPermission.launch(permissions)}catch(e:CancellationException){throw e}catch(_:Exception){message="Health Connect unavailable."}}else message="Health Connect is unavailable or needs an update."},Modifier.fillMaxWidth(),!syncing,secondary=true)
+            TextButton(onClick={stepEntry=true},enabled=!syncing){Text("Enter today's step total")}
+            if(message.isNotBlank())Text(message,fontSize=13.sp,color=cyan)
+        }}
         if(pending.isNotEmpty()){item{Text("Pending sessions",fontWeight=FontWeight.Bold);TextButton(onClick={scheduleWalkSync(context,account)}){Text("Retry sync")}}
-            items(pending){walk->val failed=store.failed(walk.optString("client_session_id"));Text((if(failed)"Failed validation" else "Pending sync")+" · "+formatTrainingTime(walk.optInt("active_duration_seconds")));if(failed)TextButton(onClick={store.remove(walk.optString("client_session_id"))}){Text("Discard failed upload")}}}
-        item{Text("Walking history",fontSize=20.sp,fontWeight=FontWeight.Bold)}
-        items(history){walk->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){Text(walk.optString("started_at").take(10));Text((if(walk.isNull("distance_metres"))"— km" else String.format(Locale.ROOT,"%.2f km",walk.optDouble("distance_metres")/1000))+" · "+formatTrainingTime(walk.optInt("active_duration_seconds")));Text("Synced · "+walk.optString("source"),fontSize=12.sp)}}}
+            items(pending){walk->SystemPanel(gold){val failed=store.failed(walk.optString("client_session_id"));Text((if(failed)"Needs correction" else "Pending save")+" · "+formatTrainingTime(walk.optInt("active_duration_seconds")),color=gold);if(failed)TextButton(onClick={store.remove(walk.optString("client_session_id"))}){Text("Discard failed upload")}}}}
+        item{Text("Walking history",fontSize=20.sp,fontWeight=FontWeight.Bold);if(history.isEmpty()&&!activityError)Text("No saved walks yet.",color=muted)}
+        items(history){walk->SystemPanel{Text(walk.optString("started_at").take(10),color=muted,fontSize=12.sp);Text((if(walk.isNull("distance_metres"))"— km" else String.format(Locale.ROOT,"%.2f km",walk.optDouble("distance_metres")/1000))+" · "+formatTrainingTime(walk.optInt("active_duration_seconds")),fontWeight=FontWeight.Bold);Text("Saved · "+walk.optString("source"),fontSize=12.sp,color=cyan)}}
     }
+    if(discard)SystemDialog(onDismissRequest={discard=false},caption="SYSTEM / CONFIRMATION",tone=gold,title={Text("Discard this walk?")},text={Text("Unsaved activity in this session will be lost.")},confirmButton={TextButton(onClick={if(interrupted){store.clearActive();active=null}else command("cancel");discard=false}){Text("Discard")}},dismissButton={TextButton(onClick={discard=false}){Text("Keep session")}})
     if(manual)SystemDialog(onDismissRequest={manual=false},caption="SYSTEM / MOVEMENT",title={Text("Log completed walk")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(km,{km=it},label={Text("Actual distance (km)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(minutes,{minutes=it},label={Text("Active minutes")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number));Text("Saved as a manual session ending now.",fontSize=12.sp)}},confirmButton={TextButton(onClick={val seconds=minutes.toInt()*60;val end=System.currentTimeMillis();store.queue(walkingPayload(UUID.randomUUID().toString(),end-seconds*1000L,end,seconds,null,(km.toDouble()*1000).roundToInt(),"manual"));scheduleWalkSync(context,account);manual=false;km="";minutes=""},enabled=km.toDoubleOrNull()?.let{it in .001..200.0}==true&&minutes.toIntOrNull()?.let{it in 1..1440}==true){Text("Save walk")}},dismissButton={TextButton(onClick={manual=false}){Text("Cancel")}})
-    if(stepEntry)SystemDialog(onDismissRequest={stepEntry=false},title={Text("Today's total steps")},text={OutlinedTextField(stepText,{stepText=it},label={Text("Daily total, not additional steps")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))},confirmButton={TextButton(onClick={scope.launch{try{NativeApi().request("health/steps",token,payload("steps" to stepText.toInt()));daily=NativeApi().request("activity/today",token).obj("today");message="Daily steps saved.";stepEntry=false}catch(_:Exception){message="Could not save steps."}}},enabled=stepText.toIntOrNull()?.let{it in 0..200000}==true){Text("Save total")}},dismissButton={TextButton(onClick={stepEntry=false}){Text("Cancel")}})
+    if(stepEntry)SystemDialog(onDismissRequest={stepEntry=false},title={Text("Today's total steps")},text={OutlinedTextField(stepText,{stepText=it},label={Text("Daily total, not additional steps")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))},confirmButton={TextButton(onClick={scope.launch{try{NativeApi().request("health/steps",token,payload("steps" to stepText.toInt()));daily=NativeApi().request("activity/today",token).obj("today");loadVersion++;message="Daily steps saved.";stepEntry=false}catch(_:Exception){message="Could not save steps."}}},enabled=stepText.toIntOrNull()?.let{it in 0..200000}==true){Text("Save total")}},dismissButton={TextButton(onClick={stepEntry=false}){Text("Cancel")}})
 }

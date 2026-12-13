@@ -49,7 +49,7 @@ private val gold=Color(0xFFFFD48B)
     val xp=hunter.optInt("currentXp");val required=hunter.optInt("requiredXp")
     val xpProgress=animateFloatAsState(progressFraction(xp,required),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label="hunter xp")
     val shape=CutCornerShape(topStart=18.dp,bottomEnd=18.dp)
-    Box(Modifier.fillMaxWidth().height(370.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xA51B3455),Color(0x5008172B),Color(0xEC08101F)))).border(1.dp,Brush.linearGradient(listOf(tone,Color(0xFF263B5F),tone.copy(alpha=.45f))),shape)){
+    Box(Modifier.fillMaxWidth().height(370.dp).systemFrame(tone,true)){
         Canvas(Modifier.fillMaxSize()){
             val center=Offset(size.width*.5f,size.height*.49f);val r=size.width*.38f
             drawCircle(Brush.radialGradient(listOf(tone.copy(alpha=.31f),Color.Transparent),center,r*1.4f),r*1.4f,center)

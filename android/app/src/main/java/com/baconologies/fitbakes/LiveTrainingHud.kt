@@ -72,7 +72,7 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
                 val timed=exercise.clean("exercise_type") in listOf("cardio","mobility","stretching")
                 val target=next.clean("target_reps")
                 val previous=next.optJSONObject("previous_set")
-                Column(Modifier.weight(1f).fillMaxWidth().clip(hudShape).background(Brush.verticalGradient(listOf(Color(0xFF172D48),Color(0xFF0B1426)))).border(1.dp,ice.copy(alpha=.5f),hudShape).padding(10.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Column(Modifier.weight(1f).fillMaxWidth().systemFrame(ice,true).padding(13.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Text("EXERCISE "+(exercises.indexOf(next)+1)+"/"+exercises.size+"  ·  SET "+set.optInt("set_number")+"/"+next.rows("workout_sets").size,color=ice,fontSize=11.sp,fontWeight=FontWeight.Bold)
                     Text(exercise.clean("name"),fontSize=22.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(target.isNotBlank()&&!timed)Text("Target: $target reps",color=dim,fontSize=12.sp)
@@ -136,7 +136,7 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
     fun change(n:Int){reps=n.coerceIn(0,999);haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)}
     fun dialog(which:String,value:String){edit=which;input=value}
     val valid=(if(timed)elapsed>0 else reps>0)&&enabled
-    Column(Modifier.fillMaxWidth().clip(hudShape).background(Color(0xFF101D31)).border(1.dp,outline,hudShape).padding(9.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Column(Modifier.fillMaxWidth().systemFrame(ice).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){Text(if(timed)"ACTIVE TIME" else "SET TIMER",color=dim,fontSize=10.sp);Text(formatTrainingTime(elapsed),fontSize=25.sp,fontWeight=FontWeight.Black,color=ice)}
             HudButton(if(since>0)"Pause" else if(elapsed>0)"Resume" else "Start",{if(since>0)pause()else{if(rest>0)dismissRest();since=SystemClock.elapsedRealtime()}},enabled=enabled,motion=motion)

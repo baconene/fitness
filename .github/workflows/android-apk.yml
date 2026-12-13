@@ -58,6 +58,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: RPG UI design source gate
+        run: node android/scripts/review-system-ui.mjs
       - name: Build Android APK
         shell: bash
         run: |
