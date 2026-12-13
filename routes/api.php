@@ -14,6 +14,12 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\WalkingActivityController;
 
 Route::prefix('mobile/v1')->group(function (): void {
+    Route::get('capabilities', function () {
+        $ready = \Illuminate\Support\Facades\Schema::hasTable('walking_sessions')
+            && \Illuminate\Support\Facades\Schema::hasTable('activity_imports')
+            && \Illuminate\Support\Facades\Schema::hasColumn('water_logs','client_operation_id');
+        return response()->json(['questHubWalkingV1'=>$ready], $ready ? 200 : 503)->header('Cache-Control','no-store');
+    })->middleware('throttle:30,1')->name('native.capabilities');
     Route::post('login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
 
     Route::middleware(['auth:sanctum', 'throttle:120,1', MobileResponse::class])->name('native.')->group(function (): void {

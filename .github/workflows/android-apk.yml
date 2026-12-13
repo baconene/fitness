@@ -86,6 +86,12 @@ jobs:
           name: fitbakes-android
           path: dist/*.apk
           if-no-files-found: error
+      - name: Verify production activity API before publication
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 "${FITBAKES_BASE_URL%/}/api/mobile/v1/capabilities" | jq -e '.questHubWalkingV1 == true'
       - name: Publish APK
         if: github.ref == 'refs/heads/main'
         shell: bash

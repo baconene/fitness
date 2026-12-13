@@ -17,6 +17,7 @@ class WalkingActivityTest extends TestCase {
         foreach (['WaterLitres'=>2,'DistanceKm'=>3,'Steps'=>8000] as $metric=>$target) {
             QuestTemplate::create(['name'=>$metric,'slug'=>strtolower($metric),'quest_type'=>'Daily','category'=>'Training','difficulty'=>'Easy','target_metric'=>$metric,'target_value'=>$target,'xp_reward_base'=>20,'is_active'=>true]);
         }
+        $this->getJson('/api/mobile/v1/capabilities')->assertOk()->assertJsonPath('questHubWalkingV1',true);
         $token=$user->createToken('test',['mobile'])->plainTextToken;
         $this->withToken($token)->getJson('/api/mobile/v1/quests')->assertOk();
         $key=(string)Str::uuid();

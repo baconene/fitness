@@ -53,6 +53,7 @@ class HealthPrivacyActivity:Activity(){
     var pending by remember(account){mutableStateOf(store.pending())}
     var history by remember{mutableStateOf<List<JSONObject>>(emptyList())}
     var daily by remember{mutableStateOf(JSONObject())}
+    var objectives by remember{mutableStateOf<List<JSONObject>>(emptyList())}
     var message by remember{mutableStateOf("")}
     var manual by remember{mutableStateOf(false)}
     var stepEntry by remember{mutableStateOf(false)}
@@ -94,7 +95,7 @@ class HealthPrivacyActivity:Activity(){
         if(request.any{ContextCompat.checkSelfPermission(context,it)!=PackageManager.PERMISSION_GRANTED})permission.launch(request.toTypedArray()) else command("start")
     }
     LaunchedEffect(account){if(account.isNotBlank()){scheduleWalkSync(context,account);while(true){active=store.active();pending=store.pending();delay(700)}}}
-    LaunchedEffect(token,pending.size){try{val response=NativeApi().request("walking/sessions",token);history=response.rows("sessions");daily=response.obj("today")}catch(e:CancellationException){throw e}catch(_:Exception){}}
+    LaunchedEffect(token,pending.size){try{val response=NativeApi().request("walking/sessions",token);history=response.rows("sessions");daily=response.obj("today");objectives=NativeApi().request("quests?type=all",token).obj("quests").rows("data").filter{metricName(it.clean("metric")) in listOf("distancekm","steps")}}catch(e:CancellationException){throw e}catch(_:Exception){}}
     val now=System.currentTimeMillis()
     val snapshot=active
     val interrupted=snapshot!=null&&now-snapshot.optLong("checkpoint")>3500
@@ -105,6 +106,7 @@ class HealthPrivacyActivity:Activity(){
         item { Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text("TODAY · SYNCED",fontSize=12.sp);Text(if(daily.has("distanceMetres"))String.format(Locale.ROOT,"%.2f km",daily.optDouble("distanceMetres")/1000) else "— km",fontSize=28.sp,fontWeight=FontWeight.Bold)
             Text(if(daily.has("steps"))daily.optInt("steps").toString()+" steps" else "Steps unavailable")
+            objectives.forEach{quest->val value=quest.optDouble("current",0.0);val target=quest.optDouble("target",0.0);Text(quest.clean("name")+" · "+String.format(Locale.ROOT,"%.2f / %.0f",value,target)+" "+quest.clean("unit"),fontSize=12.sp);LinearProgressIndicator(progress={questProgress(value,target)},modifier=Modifier.fillMaxWidth())}
             Text("Quest rewards are calculated after sync.",fontSize=12.sp)
         }} }
         item { Card(Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -117,6 +119,7 @@ class HealthPrivacyActivity:Activity(){
             if(snapshot==null||interrupted)Button(onClick={begin()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=account.isNotBlank()){Text(if(interrupted)"Resume tracking" else "Start walk")}
             else{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={command(if(snapshot.optBoolean("paused"))"resume" else "pause")},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text(if(snapshot.optBoolean("paused"))"Resume" else "Pause")};Button(onClick={command("finish")},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Finish walk")}};TextButton(onClick={command("cancel")}){Text("Discard session")}}
             if(interrupted&&snapshot!=null)TextButton(onClick={val end=snapshot.optLong("checkpoint");if(elapsed>0&&end>snapshot.optLong("started")){store.queue(walkingPayload(snapshot.optString("id"),snapshot.optLong("started"),end,elapsed.toInt(),if(snapshot.optBoolean("sensor"))snapshot.optInt("steps")else null,if(snapshot.optBoolean("gpsReady"))distance.roundToInt()else null,if(snapshot.optBoolean("gpsReady"))"gps"else "sensor"));store.clearActive();scheduleWalkSync(context,account)}}){Text("Save recovered session")}
+            if(interrupted)TextButton(onClick={store.clearActive();active=null}){Text("Discard recovered session")}
             TextButton(onClick={manual=true},enabled=account.isNotBlank()&&snapshot==null){Text("Log walk manually")}
         }} }
         item{Button(onClick={if(HealthConnectClient.getSdkStatus(context)==HealthConnectClient.SDK_AVAILABLE)scope.launch{try{val client=HealthConnectClient.getOrCreate(context);if(client.permissionController.getGrantedPermissions().containsAll(permissions))syncHealth()else healthPermission.launch(permissions)}catch(_:Exception){message="Health Connect unavailable."}}else message="Health Connect is unavailable or needs an update."},enabled=!syncing,modifier=Modifier.fillMaxWidth()){Text(if(syncing)"Syncing…" else "Sync Health Connect")}

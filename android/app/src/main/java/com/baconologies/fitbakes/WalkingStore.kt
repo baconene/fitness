@@ -24,7 +24,7 @@ class WalkingStore(context:Context,private val account:String){
 fun scheduleWalkSync(context:Context,account:String){
     if(account.isBlank())return
     val work=OneTimeWorkRequestBuilder<WalkSyncWorker>().setInputData(workDataOf("account" to account)).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
-    WorkManager.getInstance(context).enqueueUniqueWork("walking-sync-$account",ExistingWorkPolicy.APPEND_OR_REPLACE,work)
+    WorkManager.getInstance(context).enqueueUniqueWork("walking-sync-$account",ExistingWorkPolicy.KEEP,work)
 }
 
 class WalkSyncWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params){
