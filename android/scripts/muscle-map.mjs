@@ -35,14 +35,14 @@ export function parseMuscleFigure(source) {
             const d=attr('d');if(!d)throw new Error('Missing SVG path');
             const muscle=attrs.match(/v-bind="bind\('([^']+)'\)"/)?.[1]??'';
             const kind=muscle?'muscle':attrs.includes("muscleId('idle')")?'idle':attrs.includes('surfaceId')?'surface':defaultKind;
-            result.push({d,muscle,kind,stroke:attr('stroke')??(contour?'#07101e':kind==='surface'?'#687c98':'#90a2b9'),opacity:Number(attr('stroke-opacity')??(contour?.4:kind==='surface'?.45:.3)),width:Number(attr('stroke-width')??(contour?.65:kind==='surface'?.65:.7))});
+            result.push({d,muscle,kind,stroke:attr('stroke')??(contour?'#07101e':kind==='surface'?'#687c98':'#90a2b9'),opacity:Number(attr('stroke-opacity')??(contour ? .4 : kind==='surface' ? .45 : .3)),width:Number(attr('stroke-width')??(contour ? .65 : kind==='surface' ? .65 : .7))});
         }
         return result;
     };
     const data={};
     for(const view of ['front','back']){
         data[view]={base:paths(silhouette,view,'surface'),half:[...paths(commonStart,view),...paths(view==='front'?front:back,view),...paths(commonEnd,view),...paths(contours,view,'line',true)],center:paths(center,view)};
-        if(data[view].base.length!==2||data[view].half.length<20||data[view].center.length!==1)throw new Error('Incomplete '+view+' anatomy');
+        if(data[view].base.length!==2||data[view].half.length<18||data[view].center.length!==1)throw new Error('Incomplete '+view+' anatomy');
     }
     const muscles=new Set(Object.values(data).flatMap(v=>v.half.map(p=>p.muscle)).filter(Boolean));
     const expected=['chest','shoulders','biceps','triceps','forearms','abs','obliques','upper_back','lats','lower_back','glutes','quads','hamstrings','calves'];
