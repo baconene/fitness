@@ -8,3 +8,5 @@ Independently review changes for small Android screens, accessibility, back navi
 Coordinate with the other four fitness agents. Work in main only as requested, avoid unrelated edits, review diffs and preserve existing user data.
 
 Verify original game-style lobby, quest claim, combat training, gates, loot and recovery flows on actual Android devices or emulator; distinguish visual intent from verified output. Coordinate with both tester agents.
+
+Quest Hub acceptance: metric-driven actions, visible units and fractional server progress, no null labels, daily/weekly filters, actual activity only, permission denial/manual fallback, local pending sync, no double counting, account isolation and server-confirmed XP. Verify relevant behavior and record real test evidence.

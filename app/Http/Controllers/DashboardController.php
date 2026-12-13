@@ -95,6 +95,7 @@ class DashboardController extends Controller
             'health' => $this->health($user),
             'todayWorkout' => $this->workoutPayload($this->todayWorkout($user)),
             'training' => $this->mobileTraining($user),
+            'accountId' => (string)$user->id,
             'dailyQuests' => $this->dailyQuests($user),
             'weeklyProgress' => $this->weeklyProgress($user),
         ])->header('Cache-Control', 'no-store');

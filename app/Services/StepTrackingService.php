@@ -59,7 +59,7 @@ class StepTrackingService
 
         for ($offset = $days - 1; $offset >= 0; $offset--) {
             $day = now()->setTimezone($timezone)->subDays($offset);
-            $steps = $this->stepsOn($user, $day->toDateString());
+            $steps = app(WalkingActivityService::class)->totals($user, $day->copy()->startOfDay()->utc(), $day->copy()->startOfDay()->addDay()->utc())['steps'];
 
             $series[] = [
                 'date' => $day->toDateString(),
@@ -69,7 +69,7 @@ class StepTrackingService
             ];
         }
 
-        $today = $this->stepsOn($user);
+        $today = app(WalkingActivityService::class)->today($user)['steps'];
 
         return [
             'today' => $today,

@@ -16,7 +16,7 @@ class WalkingActivityService {
             if ($existing) return $existing;
             $start = Carbon::parse($data['started_at'])->utc();
             $end = Carbon::parse($data['ended_at'])->utc();
-            $wall = $start->diffInSeconds($end);
+            $wall = $start->diffInSeconds($end, false);
             if ($wall <= 0 || $wall > 86400 || $data['active_duration_seconds'] + ($data['paused_duration_seconds'] ?? 0) > $wall + 2 || $end->gt(now()->addMinutes(2))) {
                 throw ValidationException::withMessages(['duration'=>'Check the walk start, end and active duration.']);
             }
@@ -30,7 +30,7 @@ class WalkingActivityService {
     public function import(User $user, array $data): void {
         DB::transaction(function () use ($user,$data) {
             $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $user->activityImports()->updateOrCreate(['provider'=>'health_connect','counted_on'=>$data['counted_on']],collect($data)->only(['steps','distance_metres'])->all());
+            $user->activityImports()->updateOrCreate(['provider'=>'health_connect','counted_on'=>$data['counted_on']],collect($data)->only(['steps','distance_metres'])->filter(fn($v)=>$v!==null)->all());
         });
     }
 

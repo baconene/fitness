@@ -10,3 +10,5 @@ Primary loop: launch -> resume active workout or start today's workout -> one ex
 Require tests for empty state, scheduled workout, active workout across days, completed session, duplicate taps, network failures, resume, cross-account authorization and web/mobile consistency. Work with code/API testers; report actual device verification separately. Maintain a flow review in each relevant PR or commit description.
 
 Live workout acceptance: always show existing Laravel movement demo and form cue before the input; manual +/- actual rep counter, elapsed workout and set timers, optional rest countdown, clear save action, and explicit missing-asset fallback. Never convert animation loops into logged reps. Maintain shared exercise assets and guidance source; test reduced motion, timer pause/resume and asset availability.
+
+Quest Hub acceptance: metric-driven actions, visible units and fractional server progress, no null labels, daily/weekly filters, actual activity only, permission denial/manual fallback, local pending sync, no double counting, account isolation and server-confirmed XP. Verify relevant behavior and record real test evidence.

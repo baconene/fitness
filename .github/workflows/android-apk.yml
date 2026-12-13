@@ -46,7 +46,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - name: Install Android SDK
         shell: bash
         run: |
@@ -54,7 +54,10 @@ jobs:
           sdkmanager_path=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
           test -x "$sdkmanager_path"
           "$sdkmanager_path" --licenses < <(yes) >/dev/null
-          "$sdkmanager_path" 'platforms;android-35' 'build-tools;35.0.0'
+          "$sdkmanager_path" 'platforms;android-36' 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Build Android APK
         shell: bash
         run: |

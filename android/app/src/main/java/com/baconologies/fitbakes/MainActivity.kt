@@ -82,7 +82,7 @@ private data class Screen(val label: String, val path: String, val glyph: String
 private val lobby = Screen("Home", "status", "◇")
 private val tabs = listOf(lobby, Screen("Quests", "quests", "✦"), Screen("Train", "workouts", "⚔"), Screen("Gates", "gates", "◎"), Screen("More", "more", "▦"))
 private val walking = Screen("Walking","walking/sessions","◎")
-private val extras = listOf(walking,Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"))
+private val extras = listOf(Screen("Hunter / skill tree","hunter","◇"), Screen("Inventory / loot","inventory","▣"), Screen("Recovery & nutrition","health","✚"), Screen("Meal planner","meals","◈"), Screen("Achievements","achievements","✦"), Screen("Calendar","calendar/agenda","▦"),walking)
 
 @Composable
 private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit, external: (String) -> Unit) {

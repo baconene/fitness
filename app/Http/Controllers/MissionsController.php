@@ -37,11 +37,15 @@ class MissionsController extends Controller
             'questTemplate', fn (Builder $template): Builder => $template->where('quest_type', ucfirst($type)),
         ));
 
+        if ($request->is('api/*') && ! $request->boolean('history')) {
+            $missions->where('status','Active');
+        }
+
         return Inertia::render('Missions/Index', [
             'questType' => $type,
             'summary' => $this->summary($user),
             'activeCount' => (clone $missions)->where('status', 'Active')->count(),
-            'quests' => (clone $missions)->with('questTemplate', 'progress')->orderByDesc('assigned_date')->orderByDesc('id')->paginate(24)->withQueryString()->through(function (UserQuest $quest): array {
+            'quests' => (clone $missions)->with('questTemplate', 'progress')->orderByDesc('assigned_date')->orderByDesc('id')->paginate($request->is('api/*') ? 100 : 24)->withQueryString()->through(function (UserQuest $quest): array {
                 return [
                     'id' => $quest->id,
                     'name' => $quest->questTemplate->name,
