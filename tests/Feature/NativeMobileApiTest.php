@@ -30,11 +30,11 @@ class NativeMobileApiTest extends TestCase
     {
         $user = $this->hunter('Training hunter');
         $token = $user->createToken('test', ['mobile'])->plainTextToken;
-        $this->withToken($token)->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'choose');
+        $this->withToken($token)->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'choose')->assertJsonPath('targetMuscles.focusArea', 'Recovery')->assertJsonPath('targetMuscles.primary', []);
         $category = ExerciseCategory::create(['name' => 'Chest', 'slug' => 'chest', 'muscle_group' => 'chest']);
         $exercise = Exercise::create([
             'exercise_category_id' => $category->id, 'name' => 'Push Up', 'slug' => 'push-up',
-            'exercise_type' => 'bodyweight', 'difficulty' => 'beginner', 'primary_muscle' => ['Chest'],
+            'exercise_type' => 'bodyweight', 'difficulty' => 'beginner', 'primary_muscle' => ['Chest'], 'secondary_muscles' => ['Shoulders','Triceps'],
             'xp_base_value' => 20, 'is_active' => true,
         ]);
         $this->postJson('/api/mobile/v1/workouts', [
@@ -43,7 +43,10 @@ class NativeMobileApiTest extends TestCase
         $workout = $user->workouts()->firstOrFail();
         $set = $workout->workoutSets()->firstOrFail();
         $this->getJson('/api/mobile/v1/status')->assertOk()->assertJsonPath('training.mode', 'resume')
-            ->assertJsonPath('training.id', $workout->id);
+            ->assertJsonPath('training.id', $workout->id)
+            ->assertJsonPath('targetMuscles.focusArea', 'Chest')
+            ->assertJsonPath('targetMuscles.primary', ['chest'])
+            ->assertJsonPath('targetMuscles.secondary', ['shoulders','triceps']);
         $this->postJson("/api/mobile/v1/workouts/{$workout->id}/sets/{$set->id}/complete", ['reps' => 10])->assertOk();
         $this->postJson("/api/mobile/v1/workouts/{$workout->id}/complete")->assertOk();
         $this->getJson("/api/mobile/v1/workouts/{$workout->id}/live")->assertOk()->assertJsonPath('workout.status', 'completed');

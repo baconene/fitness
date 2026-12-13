@@ -18,7 +18,7 @@ Route::prefix('mobile/v1')->group(function (): void {
         $ready = \Illuminate\Support\Facades\Schema::hasTable('walking_sessions')
             && \Illuminate\Support\Facades\Schema::hasTable('activity_imports')
             && \Illuminate\Support\Facades\Schema::hasColumn('water_logs','client_operation_id');
-        return response()->json(['questHubWalkingV1'=>$ready,'trainingJournalV1'=>$ready], $ready ? 200 : 503)->header('Cache-Control','no-store');
+        return response()->json(['questHubWalkingV1'=>$ready,'trainingJournalV1'=>$ready,'muscleTargetV1'=>true], $ready ? 200 : 503)->header('Cache-Control','no-store');
     })->middleware('throttle:30,1')->name('native.capabilities');
     Route::post('login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
 

@@ -292,6 +292,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                     TextButton(onClick={navigate(extras[2])}){Text("Recovery & nutrition")}
                                                 }
                                             }
+                                            item { MuscleTargetPanel(current.optJSONObject("targetMuscles"),motion) }
                                             item {
                                                 val week = current.obj("weeklyProgress")
                                                 val water = current.obj("health").obj("water")

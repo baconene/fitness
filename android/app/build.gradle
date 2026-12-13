@@ -63,6 +63,8 @@ tasks.register('generateExerciseGuidance', Exec) {
     inputs.dir rootProject.file('../resources/js/Support')
     inputs.dir rootProject.file('../public/images/exercises')
     inputs.file rootProject.file('../android/scripts/exercise-guidance.mjs')
+    inputs.file rootProject.file('../android/scripts/muscle-map.mjs')
+    inputs.file rootProject.file('../resources/js/Components/Dashboard/MuscleFigure.vue')
     outputs.dir layout.buildDirectory.dir('generated/exerciseGuidance')
     commandLine 'node', 'android/scripts/exercise-guidance.mjs', layout.buildDirectory.dir('generated/exerciseGuidance').get().asFile.absolutePath
 }

@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 20 "${FITBAKES_BASE_URL%/}/api/mobile/v1/capabilities" | jq -e '.questHubWalkingV1 == true and .trainingJournalV1 == true'
+          curl --fail --silent --show-error --max-time 20 "${FITBAKES_BASE_URL%/}/api/mobile/v1/capabilities" | jq -e '.questHubWalkingV1 == true and .trainingJournalV1 == true and .muscleTargetV1 == true'
       - name: Publish APK
         if: github.ref == 'refs/heads/main'
         shell: bash

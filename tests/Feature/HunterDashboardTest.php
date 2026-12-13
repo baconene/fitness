@@ -178,6 +178,10 @@ class HunterDashboardTest extends TestCase
             ->where('targetMuscles.primary', ['chest'])
             ->where('targetMuscles.secondary', ['shoulders', 'triceps'])
         );
+
+        $this->getJson(route('mobile.status'))->assertOk()
+            ->assertJsonPath('targetMuscles.primary', ['chest'])
+            ->assertJsonPath('targetMuscles.secondary', ['shoulders', 'triceps']);
     }
 
     public function test_rest_day_is_shown_when_nothing_is_scheduled(): void

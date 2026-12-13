@@ -89,11 +89,14 @@ class DashboardController extends Controller
         $this->refreshDerivedState($user);
         $this->questGenerationService->synchronizeProgress($user);
 
+        $todayWorkout = $this->todayWorkout($user);
+
         return response()->json([
             'hunter' => $this->hunter($profile),
             'stats' => $this->stats($profile),
             'health' => $this->health($user),
-            'todayWorkout' => $this->workoutPayload($this->todayWorkout($user)),
+            'todayWorkout' => $this->workoutPayload($todayWorkout),
+            'targetMuscles' => $this->targetMuscles($todayWorkout),
             'training' => $this->mobileTraining($user),
             'accountId' => (string)$user->id,
             'dailyQuests' => $this->dailyQuests($user),
@@ -104,7 +107,7 @@ class DashboardController extends Controller
     /** @return array{mode: string, id: ?int, name: string, completedSets: int, totalSets: int} */
     private function mobileTraining(User $user): array
     {
-        $workout = $user->workouts()->where('status', 'in_progress')->orderByDesc('started_at')->first();
+        $workout = $user->workouts()->where('status', 'in_progress')->orderByDesc('started_at')->orderByDesc('id')->first();
         $mode = 'resume';
 
         if (! $workout) {
@@ -230,11 +233,22 @@ class DashboardController extends Controller
 
     private function todayWorkout(User $user): ?Workout
     {
-        return $user->workouts()
-            ->whereDate('scheduled_date', today())
-            ->with('workoutExercises.exercise', 'workoutExercises.workoutSets')
-            ->orderBy('id')
-            ->first();
+        // Keep the body map aligned with the active or next workout on both clients.
+        $with = ['workoutExercises.exercise', 'workoutExercises.workoutSets'];
+        $active = $user->workouts()->where('status', 'in_progress')
+            ->with($with)->latest('started_at')->orderByDesc('id')->first();
+        if ($active) {
+            return $active;
+        }
+
+        $today = now($user->timezone())->toDateString();
+        $planned = $user->workouts()->whereDate('scheduled_date', $today)
+            ->whereIn('status', ['planned', 'paused'])->whereHas('workoutSets')
+            ->with($with)->orderBy('id')->first();
+
+        return $planned ?? $user->workouts()->whereDate('scheduled_date', $today)
+            ->where('status', '!=', 'cancelled')
+            ->with($with)->orderBy('id')->first();
     }
 
     private function workoutPayload(?Workout $workout): array
