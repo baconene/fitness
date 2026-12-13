@@ -445,7 +445,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
         }
     }
     }
-    if(reward.isNotBlank()) AlertDialog(onDismissRequest={reward=""},title={Text("SYSTEM NOTIFICATION",color=Cyan,fontSize=15.sp)},text={Text(reward,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Gold)},confirmButton={TextButton(onClick={reward=""}){Text("Continue")}})
+    if(reward.isNotBlank()) SystemDialog(onDismissRequest={reward=""},title={Text("SYSTEM NOTIFICATION",color=Cyan,fontSize=15.sp)},text={Text(reward,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Gold)},confirmButton={TextButton(onClick={reward=""}){Text("Continue")}})
 }
 
 @Composable private fun Login(busy:Boolean,error:String,onWeb:(String)->Unit,submit:(String,String)->Unit){

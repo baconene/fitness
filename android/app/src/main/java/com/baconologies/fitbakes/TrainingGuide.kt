@@ -88,5 +88,5 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
         Text(fullGuide,color=GuideMuted,fontSize=14.sp,lineHeight=20.sp)
     }
     }
-    if(showGuide)AlertDialog(onDismissRequest={showGuide=false},title={Text(name)},text={Column(Modifier.heightIn(max=380.dp).verticalScroll(rememberScrollState())){Text(fullGuide)}},confirmButton={TextButton(onClick={showGuide=false}){Text("Done")}})
+    if(showGuide)SystemDialog(onDismissRequest={showGuide=false},caption="SYSTEM / MOVEMENT GUIDE",title={Text(name)},text={Text(fullGuide)},confirmButton={TextButton(onClick={showGuide=false}){Text("Done")}})
 }

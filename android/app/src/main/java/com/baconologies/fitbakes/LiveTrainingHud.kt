@@ -93,8 +93,31 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
             }
         }
     }
-    if(overview)AlertDialog(onDismissRequest={overview=false},title={Text("Workout overview")},text={Column(Modifier.heightIn(max=350.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){exercises.forEach{ex->val list=ex.rows("workout_sets");Text(ex.obj("exercise").clean("name"),fontWeight=FontWeight.Bold);Text(list.count{it.setDone()}.toString()+" / "+list.size+" sets",color=dim)};if(status=="in_progress")TextButton(onClick={overview=false;adding=true},enabled=enabled){Text("+ Add exercise")}}},confirmButton={TextButton(onClick={overview=false}){Text("Close")}})
-    if(adding)AlertDialog(onDismissRequest={adding=false},title={Text("Add exercise")},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())){ExercisePicker(data.rows("exerciseOptions").filter{option->exercises.none{it.optInt("exercise_id")==option.optInt("id")}},enabled){ex,n->onAdd(id,ex.optInt("id"),n);adding=false}}},confirmButton={TextButton(onClick={adding=false}){Text("Close")}})
+    if(overview)SystemDialog(
+        onDismissRequest={overview=false},
+        caption="SYSTEM / MISSION LOG",
+        title={Text("Workout overview")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Text("$done / "+sets.size+" SETS COMPLETED",fontSize=11.sp,color=ice,letterSpacing=1.sp)
+            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp),color=ice,trackColor=outline)
+            exercises.forEachIndexed{index,ex->
+                val list=ex.rows("workout_sets");val cleared=list.count{it.setDone()}
+                val isCurrent=next?.optInt("id")==ex.optInt("id")&&next!=null
+                val tone=if(list.isNotEmpty()&&cleared==list.size)Color(0xFF6BE0AE)else if(isCurrent)ice else dim
+                Row(Modifier.fillMaxWidth().background(tone.copy(alpha=.07f),hudShape).border(1.dp,tone.copy(alpha=.35f),hudShape).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text((index+1).toString().padStart(2,'0'),fontSize=19.sp,color=tone,fontWeight=FontWeight.Bold)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Text(ex.obj("exercise").clean("name"),fontWeight=FontWeight.Bold,fontSize=15.sp)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(if(list.isNotEmpty()&&cleared==list.size)"CLEARED" else if(isCurrent)"CURRENT" else "UPCOMING",fontSize=10.sp,color=tone);Text("$cleared / "+list.size+" sets",fontSize=11.sp,color=dim)}
+                        if(list.isNotEmpty())LinearProgressIndicator(progress={progressFraction(cleared,list.size)},modifier=Modifier.fillMaxWidth().height(3.dp),color=tone,trackColor=outline)
+                    }
+                }
+            }
+            if(status=="in_progress")TextButton(onClick={overview=false;adding=true},enabled=enabled){Text("+ Add exercise",color=ice)}
+        }},
+        confirmButton={SystemAction("Return to workout",{overview=false},enabled=true,motion=motion)}
+    )
+    if(adding)SystemDialog(onDismissRequest={adding=false},caption="SYSTEM / EXERCISE SELECT",title={Text("Add exercise")},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())){ExercisePicker(data.rows("exerciseOptions").filter{option->exercises.none{it.optInt("exercise_id")==option.optInt("id")}},enabled){ex,n->onAdd(id,ex.optInt("id"),n);adding=false}}},confirmButton={TextButton(onClick={adding=false}){Text("Close")}})
 }
 
 @Composable private fun SetConsole(set:JSONObject,timed:Boolean,target:String,previous:JSONObject?,enabled:Boolean,motion:Boolean,rest:Int,feedback:String,notice:String,dismissRest:()->Unit,save:(JSONObject)->Unit){
@@ -143,6 +166,6 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
     }
     if(edit.isNotBlank()){
         val acceptable=when(edit){"Reps"->input.toIntOrNull()?.let{it in 0..999}==true;"Weight (kg)"->input.isBlank()||input.toDoubleOrNull()?.let{it in 0.0..9999.99}==true;else->input.isBlank()||input.toDoubleOrNull()?.let{it in 0.0..1000.0}==true}
-        AlertDialog(onDismissRequest={edit=""},title={Text(edit)},text={OutlinedTextField(input,{input=it},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=if(edit=="Reps")KeyboardType.Number else KeyboardType.Decimal),label={Text("Actual value")})},confirmButton={TextButton(onClick={when(edit){"Reps"->reps=input.toInt();"Weight (kg)"->weight=input;else->distance=input};edit=""},enabled=acceptable){Text("Done")}},dismissButton={TextButton(onClick={edit=""}){Text("Cancel")}})
+        SystemDialog(onDismissRequest={edit=""},caption="SYSTEM / SET INPUT",title={Text(edit)},text={OutlinedTextField(input,{input=it},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=if(edit=="Reps")KeyboardType.Number else KeyboardType.Decimal),label={Text("Actual value")})},confirmButton={TextButton(onClick={when(edit){"Reps"->reps=input.toInt();"Weight (kg)"->weight=input;else->distance=input};edit=""},enabled=acceptable){Text("Done")}},dismissButton={TextButton(onClick={edit=""}){Text("Cancel")}})
     }
 }

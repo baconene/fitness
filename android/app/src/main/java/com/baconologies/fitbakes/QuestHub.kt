@@ -73,5 +73,5 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
             else->Text("Progress updates from eligible recorded activity. No direct action available.",color=muted,fontSize=12.sp)
         }
     }
-    if(custom)AlertDialog(onDismissRequest={custom=false},title={Text("Log water consumed")},text={OutlinedTextField(amount,{amount=it},label={Text("Amount (mL)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)},confirmButton={TextButton(onClick={amount.toIntOrNull()?.let(water);custom=false;amount=""},enabled=enabled&&amount.toIntOrNull()?.let{it in 1..5000}==true){Text("Save")}},dismissButton={TextButton(onClick={custom=false}){Text("Cancel")}})
+    if(custom)SystemDialog(onDismissRequest={custom=false},caption="SYSTEM / HYDRATION",title={Text("Log water consumed")},text={OutlinedTextField(amount,{amount=it},label={Text("Amount (mL)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)},confirmButton={TextButton(onClick={amount.toIntOrNull()?.let(water);custom=false;amount=""},enabled=enabled&&amount.toIntOrNull()?.let{it in 1..5000}==true){Text("Save")}},dismissButton={TextButton(onClick={custom=false}){Text("Cancel")}})
 }
