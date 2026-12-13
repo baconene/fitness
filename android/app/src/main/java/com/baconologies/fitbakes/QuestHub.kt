@@ -35,7 +35,7 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
     Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1A2C48),surface)),CutCornerShape(12.dp)).border(1.dp,Color(0xFF426387),CutCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
         listOf("daily","weekly").forEach{type->
             val group=summary.obj(type);val total=group.optInt("total");val done=group.optInt("completed")
-            val value by animateFloatAsState(questProgress(done.toDouble(),total.toDouble()),if(motion)tween(450)else snap(),label=type)
+            val value by animateFloatAsState(questProgress(done.toDouble(),total.toDouble()),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label=type)
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                 Box(Modifier.size(66.dp),contentAlignment=Alignment.Center){CircularProgressIndicator(progress={value},modifier=Modifier.fillMaxSize(),color=if(type=="daily")cyan else Color(0xFFB5A0FF),trackColor=Color(0xFF334563),strokeWidth=5.dp);Text("$done/$total",fontWeight=FontWeight.Bold)}
                 Text(type.replaceFirstChar{it.uppercase()},fontSize=12.sp,color=muted)
@@ -51,7 +51,7 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
     val current=q.optDouble("current",0.0);val target=q.optDouble("target",0.0)
     val factor=if(metric=="waterlitres")1000 else 1
     val unit=if(metric=="waterlitres")"mL" else q.clean("unit")
-    val progress by animateFloatAsState(questProgress(current,target),if(motion)tween(450)else snap(),label="quest")
+    val progress by animateFloatAsState(questProgress(current,target),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label="quest")
     val active=q.clean("status")=="Active"
     var custom by remember{mutableStateOf(false)}
     var amount by remember{mutableStateOf("")}
@@ -60,10 +60,10 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
         Text(q.clean("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
         val hint=q.clean("description").ifBlank{q.obj("tracking").clean("hint")}
         if(hint.isNotBlank())Text(hint,color=muted,fontSize=13.sp)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(number(current*factor)+" / "+number(target*factor)+" "+unit,fontWeight=FontWeight.SemiBold);Text((progress*100).toInt().toString()+"%",color=tone)}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(number(current*factor)+" / "+number(target*factor)+" "+unit,fontWeight=FontWeight.SemiBold);Text((questProgress(current,target)*100).toInt().toString()+"%",color=tone)}
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(7.dp),color=tone,trackColor=Color(0xFF334563))
-        if(!active)Text(if(q.clean("status")=="Completed")"Reward claimed" else q.clean("status"),color=muted,fontSize=12.sp)
-        else if(q.optBoolean("claimable"))Button(onClick=claim,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=Color(0xFF080C19))){Text("Claim reward")}
+        if(!active)Text(if(q.clean("status")=="Completed")"✓ Reward claimed" else q.clean("status"),color=if(q.clean("status")=="Completed")gold else muted,fontSize=12.sp)
+        else if(q.optBoolean("claimable"))SystemAction("Claim reward",claim,Modifier.fillMaxWidth(),enabled,gold,motion)
         else when(action){
             "water"->{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(250,500).forEach{ml->OutlinedButton(onClick={water(ml)},enabled=enabled,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(3.dp)){Text("+$ml mL",fontSize=12.sp)}};OutlinedButton(onClick={custom=true},modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(3.dp)){Text("Custom",fontSize=12.sp)}}
                 TextButton(onClick=health){Text("Review water logs")}}

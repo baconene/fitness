@@ -45,15 +45,16 @@ private val gold=Color(0xFFFFD48B)
     val hunter=data.obj("hunter")
     val rank=hunter.clean("rank").ifBlank{"—"}
     val tone=if(rank=="S")gold else if(rank in listOf("A","B"))violet else ice
-    val phase=if(motion){val transition=rememberInfiniteTransition(label="hunter atmosphere");val angle by transition.animateFloat(0f,360f,infiniteRepeatable(tween(18000,easing=LinearEasing)),label="orbit");angle}else 0f
+    val phase=if(motion){val transition=rememberInfiniteTransition(label="hunter atmosphere");transition.animateFloat(0f,360f,infiniteRepeatable(tween(18000,easing=LinearEasing)),label="orbit")}else remember{mutableStateOf(0f)}
     val xp=hunter.optInt("currentXp");val required=hunter.optInt("requiredXp")
+    val xpProgress=animateFloatAsState(progressFraction(xp,required),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label="hunter xp")
     val shape=CutCornerShape(topStart=18.dp,bottomEnd=18.dp)
     Box(Modifier.fillMaxWidth().height(370.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xA51B3455),Color(0x5008172B),Color(0xEC08101F)))).border(1.dp,Brush.linearGradient(listOf(tone,Color(0xFF263B5F),tone.copy(alpha=.45f))),shape)){
         Canvas(Modifier.fillMaxSize()){
             val center=Offset(size.width*.5f,size.height*.49f);val r=size.width*.38f
             drawCircle(Brush.radialGradient(listOf(tone.copy(alpha=.31f),Color.Transparent),center,r*1.4f),r*1.4f,center)
             drawCircle(tone.copy(alpha=.25f),r,center,style=Stroke(1.5f))
-            rotate(phase,center){for(i in 0..15){val a=i*PI/8;val pos=Offset(center.x+cos(a).toFloat()*r,center.y+sin(a).toFloat()*r);drawCircle(tone.copy(alpha=.8f),if(i%4==0)4f else 2f,pos)}
+            rotate(phase.value,center){for(i in 0..15){val a=i*PI/8;val pos=Offset(center.x+cos(a).toFloat()*r,center.y+sin(a).toFloat()*r);drawCircle(tone.copy(alpha=.8f),if(i%4==0)4f else 2f,pos)}
                 val sigil=Path().apply{moveTo(center.x,center.y-r);lineTo(center.x+r,center.y);lineTo(center.x,center.y+r);lineTo(center.x-r,center.y);close()};drawPath(sigil,tone.copy(alpha=.32f),style=Stroke(1.5f))}
             val cx=center.x;val cy=center.y;val u=r*.86f
             val coat=Path().apply{moveTo(cx-u*.19f,cy-u*.37f);lineTo(cx-u*.49f,cy-u*.14f);lineTo(cx-u*.72f,cy+u*.60f);lineTo(cx-u*.33f,cy+u*.46f);lineTo(cx-u*.26f,cy+u*.9f);lineTo(cx-u*.04f,cy+u*.9f);lineTo(cx,cy+u*.22f);lineTo(cx+u*.04f,cy+u*.9f);lineTo(cx+u*.26f,cy+u*.9f);lineTo(cx+u*.33f,cy+u*.46f);lineTo(cx+u*.72f,cy+u*.60f);lineTo(cx+u*.49f,cy-u*.14f);lineTo(cx+u*.19f,cy-u*.37f);close()}
@@ -70,7 +71,7 @@ private val gold=Color(0xFFFFD48B)
             }
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){Text("LV. "+hunter.optInt("level"),fontSize=35.sp,fontWeight=FontWeight.Black,color=Color.White,modifier=Modifier.weight(1f));Text("$xp / $required XP",color=ice,fontSize=13.sp)}
-                LinearProgressIndicator(progress={progressFraction(xp,required)},modifier=Modifier.fillMaxWidth().height(6.dp),color=tone,trackColor=Color(0xFF263A59))
+                LinearProgressIndicator(progress={xpProgress.value},modifier=Modifier.fillMaxWidth().height(6.dp),color=tone,trackColor=Color(0xFF263A59))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){data.obj("stats").rows("attributes").take(5).forEach{stat->Column(horizontalAlignment=Alignment.CenterHorizontally){Text(stat.clean("label"),fontSize=10.sp,color=ice);Text(stat.optInt("value").toString(),fontWeight=FontWeight.Bold,fontSize=15.sp)}}}
             }
         }

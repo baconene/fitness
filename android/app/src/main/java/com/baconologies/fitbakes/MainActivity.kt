@@ -130,7 +130,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     fun resetSession() { scope.launch { drawer.close() }; context.stopService(Intent(context,WalkingService::class.java)); account=""; vault.clear(); token = ""; data = null; screen = lobby; onboarding = false; reward = ""; feedback = ""; restUntil = 0; lastLevel = 0 }
     fun navigate(next: Screen) {
         if (writing) return
-        if (next != screen) { screen = next; data = null; notice = ""; restUntil = 0; feedback = ""; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        if (next != screen) { screen = next; data = null; notice = ""; restUntil = 0; feedback = "" }
     }
     fun failure(e: Exception) {
         if (e is ApiError && e.status == 401) resetSession()
@@ -178,7 +178,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
             data = result; notice = ""; onboarding = false
             if (screen == lobby || screen.path.startsWith("workouts/")) {
                 val level = result.obj("hunter").optInt("level")
-                if (lastLevel > 0 && level > lastLevel) { if (screen == lobby) reward = "AWAKENING  ·  LEVEL $level" else feedback = "LEVEL UP · Level $level" }
+                if (lastLevel > 0 && level > lastLevel) { feedback = "AWAKENING · Level $level" }
                 lastLevel = level
             }
         } catch (e: CancellationException) { throw e }
@@ -239,7 +239,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 if (update.isNotBlank()) {
                     TextButton(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
                 }
-                if (feedback.isNotBlank()) Text(feedback, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp))
+
                 if (notice.isNotBlank()) {
                     Text(notice, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 }
@@ -270,7 +270,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             }
                             else -> key(screen.path) {
                                 Box(Modifier.fillMaxSize()){
-                                if(screen==lobby) SystemBackdrop(homeScroll,motion)
+                                SystemBackdrop(if(screen==lobby)homeScroll else rememberLazyListState(),motion&&screen==lobby)
                                 LazyColumn(Modifier.fillMaxSize(), state=if(screen==lobby)homeScroll else rememberLazyListState(), contentPadding = PaddingValues(start = 18.dp,end = 18.dp,top = 8.dp,bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     when (screen.path) {
                                         "status" -> {
@@ -332,12 +332,12 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             item { Heading("DUNGEON GATES","Enter the next dimension") }
                                             val active=current.optJSONObject("activeRun")
                                             if(active!=null) item { PanelCard { Text("ACTIVE GATE",color=Gold);Text(active.obj("dungeon").optString("name","Dungeon"));GameButton("Train to advance", {navigate(tabs[2])});GameButton("Leave gate",{mutate("dungeons/runs/"+active.optInt("id")+"/abandon")},!writing&&!busy) } }
-                                            items(current.rows("dungeons")) { gate -> PanelCard {
-                                                GateArt(gate.optString("rank"),motion)
+                                            items(current.rows("dungeons"),key={it.optInt("id")}) { gate -> SystemPanel(if(gate.optBoolean("available"))Violet else Rim) {
+                                                GateArt(gate.optString("rank"),false)
                                                 Text(gate.optString("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
-                                                Text(gate.optString("description"),color=Muted)
+                                                Text(gate.clean("description"),color=Muted)
                                                 Text("Rank "+gate.optString("rank")+"  •  "+gate.optInt("floors")+" floors",color=Gold)
-                                                GameButton(if(gate.optBoolean("available")) "Enter gate" else "Gate locked", { mutate("dungeons/"+gate.optInt("id")+"/enter",announce="GATE OPENED") },gate.optBoolean("available")&&active==null&&!writing&&!busy)
+                                                if(gate.optBoolean("available")&&active==null)GameButton("Enter gate",{mutate("dungeons/"+gate.optInt("id")+"/enter",announce="GATE OPENED")},!writing&&!busy) else Text(if(active!=null)"Finish or leave your active gate first" else "Locked · requirements not met",color=Muted,fontSize=12.sp)
                                             } }
                                             val encounter=current.optJSONObject("encounter")
                                             if(encounter!=null) item { PanelCard {
@@ -348,12 +348,13 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                 Text("Completed workouts deal damage. Rest when needed.",color=Muted)
                                                 GameButton("Go to training",{navigate(tabs[2])})
                                             } }
-                                            items(current.rows("bosses")) { boss -> PanelCard {
+                                            items(current.rows("bosses"),key={"boss-"+it.optInt("id")}) { boss -> SystemPanel(Violet) {
+                                                BossEmblem(boss.clean("rank"),boss.optBoolean("available"))
                                                 Text("BOSS  •  RANK "+boss.optString("rank"),color=Violet)
                                                 Text(boss.optString("name"),fontSize=20.sp,fontWeight=FontWeight.Bold)
                                                 Text(boss.optString("description"),color=Muted)
                                                 Text("HP "+boss.optInt("health")+"  •  XP "+boss.optInt("xp"),color=Gold)
-                                                GameButton("Challenge boss",{mutate("bosses/"+boss.optInt("id")+"/challenge",announce="BOSS CHALLENGE ACTIVE")},boss.optBoolean("available")&&encounter==null&&!writing&&!busy)
+                                                if(boss.optBoolean("available")&&encounter==null)GameButton("Challenge boss",{mutate("bosses/"+boss.optInt("id")+"/challenge",announce="BOSS CHALLENGE ACTIVE")},!writing&&!busy) else Text(if(encounter!=null)"Boss encounter already active" else "Locked · rank requirement",color=Muted,fontSize=12.sp)
                                             } }
                                         }
                                         "hunter" -> {
@@ -366,24 +367,12 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                     Row(verticalAlignment=Alignment.CenterVertically) {Text(stat.replaceFirstChar{it.uppercase()}+"  "+stats.optInt(stat),Modifier.weight(1f));TextButton(onClick={mutate("hunter/stats",payload("stat" to stat))},enabled=stats.optInt("stat_points_available")>0&&!writing&&!busy){Text("+1")} }
                                                 }
                                             } }
-                                            items(current.rows("skills")) { skill -> PanelCard {
-                                                Text("◇  "+skill.optString("name"),fontSize=19.sp,color=Violet)
-                                                Text(skill.optString("description"),color=Muted)
-                                                Meter("Skill level",skill.optInt("level"),skill.optInt("maxLevel"),motion)
-                                                GameButton("Unlock skill",{mutate("hunter/skills/"+skill.optInt("id"),announce="SKILL UNLOCKED")},skill.obj("requirement").optBoolean("eligible")&&skill.optInt("level")==0&&!writing&&!busy)
-                                            } }
+                                            item { SkillCollection(current.rows("skills"),motion,!writing&&!busy){id->mutate("hunter/skills/$id",announce="SKILL UNLOCKED")} }
                                             items(current.rows("titles")) { title -> PanelCard { Text(title.optString("name"),color=Gold);Text(title.optString("description"),color=Muted);GameButton(if(title.optBoolean("equipped"))"Equipped" else "Equip title",{mutate("hunter/titles/"+title.optInt("id"))},title.optBoolean("owned")&&!title.optBoolean("equipped")&&!writing&&!busy) } }
                                         }
                                         "inventory" -> {
                                             item { Heading("INVENTORY","Equipment & loot") }
-                                            if(current.rows("items").isEmpty())item { Text("No loot collected yet.",color=Muted) }
-                                            items(current.rows("items")) { loot -> PanelCard {
-                                                Text("▣  "+loot.optString("rarity").uppercase(),color=Gold)
-                                                Text(loot.optString("name")+"  ×"+loot.optInt("quantity"),fontSize=20.sp,fontWeight=FontWeight.Bold)
-                                                Text(loot.optString("description"),color=Muted)
-                                                val equipped=loot.optBoolean("equipped")
-                                                GameButton(if(equipped)"Unequip" else "Equip",{mutate("inventory/"+loot.optInt("id")+(if(equipped)"/unequip" else "/equip"))},loot.optBoolean("equippable")&&!writing&&!busy)
-                                            } }
+                                            item { InventoryCollection(current.rows("items"),motion,!writing&&!busy){id,equipped->mutate("inventory/$id"+if(equipped)"/unequip" else "/equip",announce="Equipment updated")} }
                                         }
                                         "health" -> {
                                             item { Heading("RECOVERY CHAMBER","Fuel, rest and hydration");GameButton("Walking tracker & history",{navigate(walking)}) }
@@ -440,6 +429,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                         
                                     }
                                 }
+                                SystemNotice(feedback,motion,{feedback=""},Modifier.align(Alignment.TopCenter).padding(horizontal=12.dp))
                                 }
                             }
                         }
@@ -472,16 +462,11 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     Text(kicker,color=Cyan,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
     Text(title,color=White,fontSize=26.sp,fontWeight=FontWeight.Bold)
 }
-@Composable private fun PanelCard(content:@Composable ColumnScope.()->Unit){
-    val shape=CutCornerShape(topStart=12.dp,bottomEnd=12.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xE61A2C48),Color(0xEB091221),Color(0xE6121E36)))).border(1.dp,Brush.linearGradient(listOf(Cyan.copy(alpha=.85f),Rim,Violet.copy(alpha=.55f))),shape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
-}
-@Composable private fun GameButton(label:String,onClick:()->Unit,enabled:Boolean=true){
-    Button(onClick=onClick,enabled=enabled,shape=CutCornerShape(topStart=9.dp,bottomEnd=9.dp),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=Cyan,contentColor=Ink,disabledContainerColor=Rim,disabledContentColor=Muted)){Text(label,fontWeight=FontWeight.SemiBold)}
-}
+@Composable private fun PanelCard(content:@Composable ColumnScope.()->Unit){SystemPanel(content=content)}
+@Composable private fun GameButton(label:String,onClick:()->Unit,enabled:Boolean=true){SystemAction(label,onClick,Modifier.fillMaxWidth(),enabled)}
 @Composable private fun Meter(label:String,current:Int,total:Int,motion:Boolean){
     val fraction=progressFraction(current,total)
-    val value by animateFloatAsState(targetValue=fraction,animationSpec=if(motion)tween(650) else snap(),label="meter")
+    val value by animateFloatAsState(targetValue=fraction,animationSpec=if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out) else snap(),label="meter")
     Row(Modifier.fillMaxWidth()){Text(label,color=Muted,fontSize=13.sp,modifier=Modifier.weight(1f));Text("$current / $total",color=White,fontSize=13.sp)}
     LinearProgressIndicator(progress={value},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(5.dp)),color=Cyan,trackColor=Rim)
 }

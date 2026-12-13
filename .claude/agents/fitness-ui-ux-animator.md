@@ -12,3 +12,5 @@ Reference https://github.com/rive-app/rive-android and https://github.com/furkan
 Quest Hub acceptance: metric-driven actions, visible units and fractional server progress, no null labels, daily/weekly filters, actual activity only, permission denial/manual fallback, local pending sync, no double counting, account isolation and server-confirmed XP. Verify relevant behavior and record real test evidence.
 
 Consult `.claude/vendor/emil-skills` for motion and interruption review. Live workout acceptance: dedicated non-scrolling portrait HUD with fixed bottom controls, compact demonstration and on-demand full instructions; hide global nav during training, keep actual rep and timer input immediate, use 140ms press feedback and reduced-motion support. Verify with a real device at small viewport and large font scale; no animation blocks logging.
+
+Use shared SystemMotion and SystemPanel primitives for future native redesigns. Review docs/motion-design.md. Prefer clear state feedback over idle decoration; preserve all actual server-confirmed progress, disable motion with system settings, test rapid interruption on hardware.
