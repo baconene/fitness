@@ -30,7 +30,9 @@ class WalkingActivityService {
     public function import(User $user, array $data): void {
         DB::transaction(function () use ($user,$data) {
             $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $user->activityImports()->updateOrCreate(['provider'=>'health_connect','counted_on'=>$data['counted_on']],collect($data)->only(['steps','distance_metres'])->filter(fn($v)=>$v!==null)->all());
+            $record = $user->activityImports()->where('provider','health_connect')->whereDate('counted_on',$data['counted_on'])->first()
+                ?? $user->activityImports()->make(['provider'=>'health_connect','counted_on'=>$data['counted_on']]);
+            $record->fill(collect($data)->only(['steps','distance_metres'])->filter(fn($v)=>$v!==null)->all())->save();
         });
     }
 
