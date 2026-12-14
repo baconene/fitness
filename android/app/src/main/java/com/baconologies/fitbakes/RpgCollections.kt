@@ -53,7 +53,7 @@ private val muted=Color(0xFFA8B6D0)
             val tone=if(level>0)cyan else if(ready)gold else muted
             SystemPanel(tone){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Box(Modifier.size(44.dp).border(1.dp,tone,CutCornerShape(9.dp)).background(tone.copy(alpha=.12f),CutCornerShape(9.dp)),contentAlignment=Alignment.Center){Text(if(level>0)"✦" else "◇",color=tone,fontSize=24.sp)}
+                    Box(Modifier.size(44.dp).border(1.dp,tone,androidx.compose.foundation.shape.RoundedCornerShape(9.dp)).background(tone.copy(alpha=.12f),CutCornerShape(9.dp)),contentAlignment=Alignment.Center){Text(if(level>0)"✦" else "◇",color=tone,fontSize=24.sp)}
                     Column(Modifier.weight(1f)){Text(skill.clean("name"),fontSize=18.sp,fontWeight=FontWeight.Bold);Text(if(level>0)"LEARNED · LV $level" else if(ready)"READY TO UNLOCK" else "LOCKED",fontSize=10.sp,color=tone,letterSpacing=1.sp)}
                 }
                 if(skill.clean("description").isNotBlank())Text(skill.clean("description"),fontSize=13.sp,color=muted)
@@ -63,7 +63,7 @@ private val muted=Color(0xFFA8B6D0)
                 if(max>0){
                     val progress=animateFloatAsState(progressFraction(level,max),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label="skill level")
                     Text("Level $level / $max",fontSize=12.sp,color=tone)
-                    LinearProgressIndicator(progress={progress.value},modifier=Modifier.fillMaxWidth(),color=tone,trackColor=Color(0xFF334563))
+                    GlassProgress({progress.value},Modifier.fillMaxWidth().height(5.dp),tone)
                 }
                 if(ready)SystemAction("Unlock skill",{unlock(skill.optInt("id"))},Modifier.fillMaxWidth(),enabled,gold,motion)
             }
@@ -85,8 +85,8 @@ private val muted=Color(0xFFA8B6D0)
         shown.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             pair.forEach{item->
                 val tone=rarityTone(item.clean("rarity"))
-                val shape=CutCornerShape(topStart=10.dp,bottomEnd=10.dp)
-                Column(Modifier.weight(1f).clip(shape).background(Color(0xFF142239)).border(1.dp,tone.copy(alpha=.8f),shape).clickable{selected=item.optInt("id")}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                val shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                Column(Modifier.weight(1f).clip(shape).systemFrame(tone).clickable{selected=item.optInt("id")}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     Box(Modifier.fillMaxWidth().height(54.dp).background(tone.copy(alpha=.10f),shape),contentAlignment=Alignment.Center){Text(if(item.optBoolean("equippable"))"◇" else "▣",fontSize=32.sp,color=tone)}
                     Text(item.clean("rarity").uppercase().ifBlank{"ITEM"},color=tone,fontSize=10.sp,fontWeight=FontWeight.Bold)
                     Text(item.clean("name"),fontWeight=FontWeight.Bold,fontSize=15.sp)

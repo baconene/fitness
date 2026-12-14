@@ -7,3 +7,6 @@ Visual reference supplied by user: cyan luminous rectangular system panel with f
 - Evidence: source gate + tests, screenshots at two widths/large text and actual motion recordings, including interrupted animations and reduced motion. Source audit is not device sign-off.
 
 Home Today’s Target panel must sit immediately below current training, reuse the web muscle anatomy paths and same server targets; cyan primary, violet secondary, neutral inactive. Recovery has no lit muscles. Missing data must not be represented as a recovery day. Review front/back mapping and reduced motion on device.
+
+## Latest approved visual direction — soft glass
+The user's latest home mockup supersedes the previous hard rectangular edge treatment. Use rounded 16dp panels, thin .65dp translucent gradient rim (peak alpha .46), low-opacity layered bloom, faint inner rim, tiny diamond accents, deep glass gradients, and soft luminous rounded action buttons. Selected navigation has a subdued halo. Use cached drawing, no expensive live blur or continuous border pulsing. Keep rank/rarity colors and high text contrast. Home order, all fitness controls, System window unfolding and reduced motion remain unchanged. Do not reintroduce thick, fully opaque edges or bright flat cyan fills. Device screenshot comparison required for visual approval.

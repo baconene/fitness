@@ -200,7 +200,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 Text("Hunter's domain",fontSize=24.sp,fontWeight=FontWeight.Bold)
                 HorizontalDivider(color=Rim,modifier=Modifier.padding(vertical=8.dp))
                 (tabs+extras).forEach{entry->
-                    NavigationDrawerItem(label={Text(entry.label)},selected=screen==entry,onClick={navigate(entry);scope.launch{drawer.close()}},icon={Text(entry.glyph,color=Cyan,fontSize=20.sp)},shape=CutCornerShape(4.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=White))
+                    NavigationDrawerItem(label={Text(entry.label)},selected=screen==entry,onClick={navigate(entry);scope.launch{drawer.close()}},icon={Text(entry.glyph,color=Cyan,fontSize=20.sp)},shape=RoundedCornerShape(12.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=White))
                 }
                 HorizontalDivider(color=Rim)
                 TextButton(onClick={scope.launch{drawer.close()};web("/programs")}){Text("Training programs")}
@@ -435,10 +435,10 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             }
                         }
                     }
-                    if(!liveScreen) NavigationBar(containerColor=Panel,tonalElevation=0.dp) {
+                    if(!liveScreen) NavigationBar(containerColor=Color(0xFF0D1C2D),tonalElevation=0.dp) {
                         tabs.forEach { tab ->
                             val selected=screen==tab || (tab.path=="workouts"&&screen.path.startsWith("workouts/"))
-                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=Muted))
+                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Box(Modifier.size(width=60.dp,height=34.dp).navHalo(Cyan,selected),contentAlignment=Alignment.Center){Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)}},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent,selectedTextColor=Cyan,unselectedTextColor=Muted))
                         }
                     }
                 }
@@ -469,7 +469,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
     val fraction=progressFraction(current,total)
     val value by animateFloatAsState(targetValue=fraction,animationSpec=if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out) else snap(),label="meter")
     Row(Modifier.fillMaxWidth()){Text(label,color=Muted,fontSize=13.sp,modifier=Modifier.weight(1f));Text("$current / $total",color=White,fontSize=13.sp)}
-    LinearProgressIndicator(progress={value},modifier=Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(5.dp)),color=Cyan,trackColor=Rim)
+    GlassProgress({value},Modifier.fillMaxWidth().height(7.dp),Cyan)
 }
 @Composable private fun Hero(data:JSONObject,motion:Boolean){
     val hunter=data.obj("hunter");val rank=hunter.optString("rank","?")

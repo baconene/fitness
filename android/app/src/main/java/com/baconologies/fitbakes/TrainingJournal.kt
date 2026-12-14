@@ -106,8 +106,8 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
                         val isSelected=key==selected
                         val selectionColor by animateColorAsState(if(isSelected)Color(0xFF253E60)else Color.Transparent,if(motion)tween(SystemMotion.StateMs,easing=SystemMotion.Out)else snap(),label="selected date")
                         val tone=when{records.any{it.clean("status")=="in_progress"}->gold;records.any{it.clean("status")=="completed"}->Color(0xFF6BE0AE);records.isNotEmpty()->blue;else->Color.Transparent}
-                        val shape=CutCornerShape(topStart=5.dp,bottomEnd=5.dp)
-                        Column(Modifier.weight(1f).heightIn(min=50.dp).clip(shape).background(selectionColor).border(if(isSelected||key==today)1.dp else 0.dp,if(isSelected||key==today)blue else Color.Transparent,shape)
+                        val shape=androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                        Column(Modifier.weight(1f).heightIn(min=50.dp).clip(shape).background(selectionColor).border(if(isSelected||key==today)1.dp else 0.dp,if(isSelected||key==today)blue.copy(alpha=.45f) else Color.Transparent,shape)
                             .clickable(role=Role.Button){selected=key;if(YearMonth.from(date)!=month)monthKey=YearMonth.from(date).toString()}
                             .semantics{contentDescription=date.toString()+if(records.isNotEmpty())", "+records.size+" workout records" else ", no scheduled workout"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                             Text(date.dayOfMonth.toString(),fontSize=14.sp,fontWeight=if(isSelected)FontWeight.Bold else FontWeight.Normal,color=if(YearMonth.from(date)==month)Color.White else muted.copy(alpha=.55f))
@@ -194,7 +194,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
         val exercises=workout.rows("exercises")
         val done=exercises.sumOf{it.optInt("completedSets")};val total=exercises.sumOf{it.optInt("sets")}
         Text(exercises.size.toString()+" exercises · $done / $total sets",color=muted,fontSize=12.sp)
-        if(total>0)LinearProgressIndicator(progress={progressFraction(done,total)},modifier=Modifier.fillMaxWidth(),color=blue,trackColor=Color(0xFF334563))
+        if(total>0)GlassProgress({progressFraction(done,total)},Modifier.fillMaxWidth().height(5.dp),blue)
         exercises.take(if(expanded)exercises.size else 4).forEach{exercise->
             MetricLine(exercise.clean("name"),exercise.optInt("sets").toString()+" sets")
             if(expanded)exercise.rows("results").forEach{set->val metrics=listOfNotNull(set.clean("reps_completed").takeIf{it.isNotBlank()}?.let{"$it reps"},set.clean("weight_kg").takeIf{it.isNotBlank()}?.let{"$it kg"},set.clean("duration_seconds").takeIf{it.isNotBlank()}?.let{"$it sec"},set.clean("distance_km").takeIf{it.isNotBlank()}?.let{"$it km"});Text("Set "+set.optInt("set_number")+" · "+metrics.joinToString(" · "),fontSize=12.sp,color=muted)}

@@ -36,14 +36,11 @@ private val dim=Color(0xFFA8B6D0)
 private val ink=Color(0xFF080C19)
 private val gold=Color(0xFFFFD48B)
 private val outline=Color(0xFF334563)
-private val hudShape=CutCornerShape(topStart=12.dp,bottomEnd=12.dp)
+private val hudShape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
 private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
 
 @Composable private fun HudButton(label:String,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,motion:Boolean=true,primary:Boolean=false){
-    val interaction=remember{MutableInteractionSource()}
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed&&motion).96f else 1f,if(motion)tween(140,easing=quickOut)else snap(),label="press")
-    Button(onClick=onClick,enabled=enabled,interactionSource=interaction,modifier=modifier.heightIn(min=48.dp).graphicsLayer{scaleX=scale;scaleY=scale},shape=hudShape,contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp),colors=ButtonDefaults.buttonColors(containerColor=if(primary)ice else Color(0xFF253A58),contentColor=if(primary)ink else Color.White,disabledContainerColor=outline,disabledContentColor=dim)){Text(label,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}
+    SystemAction(label,onClick,modifier,enabled,ice,motion,secondary=!primary,compact=true)
 }
 
 @Composable fun LiveTrainingHud(data:JSONObject,motion:Boolean,enabled:Boolean,rest:Int,feedback:String,notice:String,onLeave:()->Unit,onHome:()->Unit,onQuests:()->Unit,onDismissRest:()->Unit,onStart:(Int)->Unit,onFinish:(Int)->Unit,onSave:(Int,Int,JSONObject,Int)->Unit,onAdd:(Int,Int,Int)->Unit){
@@ -65,7 +62,7 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
             Text("$done / "+sets.size+" sets",fontSize=12.sp,color=dim)
             Text("Recorded "+formatTrainingTime(sets.filter{it.setDone()}.sumOf{it.optInt("duration_seconds")}),fontSize=12.sp,color=ice)
         }
-        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp),color=ice,trackColor=outline)
+        GlassProgress({progress},Modifier.fillMaxWidth().height(5.dp),ice)
         if(status=="in_progress"&&next!=null&&set!=null){
             key(set.optInt("id")){
                 val exercise=next.obj("exercise")

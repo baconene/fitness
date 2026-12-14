@@ -61,7 +61,7 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
         val hint=q.clean("description").ifBlank{q.obj("tracking").clean("hint")}
         if(hint.isNotBlank())Text(hint,color=muted,fontSize=13.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(number(current*factor)+" / "+number(target*factor)+" "+unit,fontWeight=FontWeight.SemiBold);Text((questProgress(current,target)*100).toInt().toString()+"%",color=tone)}
-        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(7.dp),color=tone,trackColor=Color(0xFF334563))
+        GlassProgress({progress},Modifier.fillMaxWidth().height(6.dp),tone)
         if(!active)Text(if(q.clean("status")=="Completed")"✓ Reward claimed" else q.clean("status"),color=if(q.clean("status")=="Completed")gold else muted,fontSize=12.sp)
         else if(q.optBoolean("claimable"))SystemAction("Claim reward",claim,Modifier.fillMaxWidth(),enabled,gold,motion)
         else when(action){

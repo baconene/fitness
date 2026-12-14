@@ -1,49 +1,111 @@
 package com.baconologies.fitbakes
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-// Original ornamental linework: luminous, rectangular glass window rather than a Material card.
-internal fun Modifier.systemFrame(tone:Color=Color(0xFF83E9FF),ornate:Boolean=false)=drawBehind {
+internal object GlassStyle {
+    const val PanelRadiusDp=16f
+    const val EdgeAlpha=.46f
+    const val EdgeWidthDp=.65f
+    const val ButtonRadiusDp=14f
+    fun progress(value:Float)=if(value.isFinite())value.coerceIn(0f,1f)else 0f
+}
+
+// Cached brushes and low-opacity stroke layers approximate bloom without
+// full-screen blur or a constantly running animation.
+internal fun Modifier.systemFrame(tone:Color=Color(0xFF83E9FF),ornate:Boolean=false)=drawWithCache {
+    val inset=6.dp.toPx()
     val w=size.width;val h=size.height
-    if(w<=12.dp.toPx()||h<=12.dp.toPx())return@drawBehind
-    val inset=3.dp.toPx()
-    val origin=Offset(inset,inset);val inner=Size(w-2*inset,h-2*inset)
-    drawRect(Brush.verticalGradient(listOf(Color(0xF01B3854),Color(0xF0081729),Color(0xF0132D47))),origin,inner)
-    // Layered strokes are inexpensive and avoid a full-screen blur.
-    listOf(7f to .06f,4f to .15f,2f to .48f,1f to .98f).forEach{(width,alpha)->
-        drawRect(tone.copy(alpha=alpha),origin,inner,style=Stroke(width.dp.toPx()))
+    val origin=Offset(inset,inset)
+    val inner=Size((w-2*inset).coerceAtLeast(0f),(h-2*inset).coerceAtLeast(0f))
+    val r=GlassStyle.PanelRadiusDp.dp.toPx().coerceAtMost(inner.minDimension/2)
+    val corner=CornerRadius(r)
+    val glass=Brush.verticalGradient(listOf(Color(0xD91B3854),Color(0xE009182A),Color(0xD917344B)),inset,(h-inset).coerceAtLeast(inset+1f))
+    val edge=Brush.linearGradient(listOf(tone.copy(alpha=GlassStyle.EdgeAlpha),tone.copy(alpha=.18f),tone.copy(alpha=.36f)),Offset(0f,0f),Offset(w,h))
+    val mist=Brush.radialGradient(listOf(tone.copy(alpha=.075f),Color.Transparent),Offset(w*.18f,h*.13f),(maxOf(w,h)*.76f).coerceAtLeast(1f))
+    val warm=Brush.radialGradient(listOf(tone.copy(alpha=.09f),Color.Transparent),Offset(w*.85f,h*.95f),(maxOf(w,h)*.55f).coerceAtLeast(1f))
+    val innerInset=10.dp.toPx()
+    val filigree=if(ornate) listOf(Offset(inset+r*.75f,inset+r*.35f),Offset(w-inset-r*.75f,inset+r*.35f),Offset(inset+r*.75f,h-inset-r*.35f),Offset(w-inset-r*.75f,h-inset-r*.35f),Offset(w/2,inset),Offset(w/2,h-inset)) else emptyList()
+    onDrawBehind {
+        if(inner.minDimension<=0f)return@onDrawBehind
+        drawRoundRect(glass,origin,inner,corner)
+        drawRoundRect(mist,origin,inner,corner)
+        drawRoundRect(warm,origin,inner,corner)
+        listOf(11f to .018f,8f to .025f,5f to .040f,3f to .065f,1.5f to .09f).forEach{(width,alpha)->
+            drawRoundRect(tone.copy(alpha=alpha),origin,inner,corner,style=Stroke(width.dp.toPx()))
+        }
+        drawRoundRect(edge,origin,inner,corner,style=Stroke(GlassStyle.EdgeWidthDp.dp.toPx()))
+        if(w>2*innerInset&&h>2*innerInset){
+            drawRoundRect(tone.copy(alpha=.10f),Offset(innerInset,innerInset),Size(w-2*innerInset,h-2*innerInset),CornerRadius((r-4.dp.toPx()).coerceAtLeast(0f)),style=Stroke(.5.dp.toPx()))
+        }
+        filigree.forEach{p->
+            val d=2.dp.toPx()
+            drawCircle(tone.copy(alpha=.09f),d*2.5f,p)
+            val diamond=Path().apply{moveTo(p.x,p.y-d);lineTo(p.x+d,p.y);lineTo(p.x,p.y+d);lineTo(p.x-d,p.y);close()}
+            drawPath(diamond,tone.copy(alpha=.72f))
+        }
     }
-    val d=8.dp.toPx()
-    drawRect(tone.copy(alpha=.20f),Offset(d,d),Size((w-2*d).coerceAtLeast(0f),(h-2*d).coerceAtLeast(0f)),style=Stroke(.7.dp.toPx()))
-    val length=(if(ornate)29.dp else 18.dp).toPx().coerceAtMost(minOf(w,h)*.25f)
-    for(sx in listOf(1f,-1f))for(sy in listOf(1f,-1f)){
-        val x=if(sx>0)inset else w-inset;val y=if(sy>0)inset else h-inset
-        fun point(a:Float,b:Float)=Offset(x+sx*a,y+sy*b)
-        drawLine(tone,point(0f,0f),point(length,0f),2.dp.toPx())
-        drawLine(tone,point(0f,0f),point(0f,length),2.dp.toPx())
-        if(ornate){
-            val p=Path().apply{
-                moveTo(point(2f,2f).x,point(2f,2f).y)
-                val c1=point(length*.85f,length*.10f);val c2=point(length*.18f,length*.85f);val e=point(length*.47f,length*.47f)
-                cubicTo(c1.x,c1.y,c2.x,c2.y,e.x,e.y)
-                val a=point(length*.8f,length*.18f);val b=point(length*.35f,length*.04f);val c=point(length*.18f,length*.20f)
-                cubicTo(a.x,a.y,b.x,b.y,c.x,c.y)
-                val q=point(length*.04f,length*.35f);val r=point(length*.18f,length*.8f)
-                cubicTo(q.x,q.y,r.x,r.y,e.x,e.y)
-            }
-            drawPath(p,tone.copy(alpha=.9f),style=Stroke(1.dp.toPx()))
-            drawCircle(tone.copy(alpha=.8f),1.4.dp.toPx(),point(length*.6f,length*.6f))
+}
+
+internal fun Modifier.glassAction(tone:Color,enabled:Boolean,secondary:Boolean)=drawWithCache{
+    val inset=2.dp.toPx()
+    val inner=Size((size.width-2*inset).coerceAtLeast(0f),(size.height-2*inset).coerceAtLeast(0f))
+    val top=Offset(inset,inset);val corner=CornerRadius(GlassStyle.ButtonRadiusDp.dp.toPx().coerceAtMost(inner.minDimension/2))
+    val colors=when{
+        !enabled->listOf(Color(0xFF233449),Color(0xFF1A293B))
+        secondary->listOf(Color(0xFF18364B),Color(0xFF102438),Color(0xFF18364B))
+        else->listOf(lerp(tone,Color(0xFF244E62),.30f),lerp(tone,Color.White,.16f),lerp(tone,Color(0xFF244E62),.30f))
+    }
+    val fill=Brush.horizontalGradient(colors)
+    val sheen=Brush.verticalGradient(listOf(Color.White.copy(alpha=if(enabled&&!secondary).13f else .03f),Color.Transparent,Color.Transparent))
+    onDrawBehind{
+        if(inner.minDimension<=0f)return@onDrawBehind
+        if(enabled&&!secondary) listOf(6f to .045f,3f to .10f).forEach{(width,alpha)->drawRoundRect(tone.copy(alpha=alpha),top,inner,corner,style=Stroke(width.dp.toPx()))}
+        drawRoundRect(fill,top,inner,corner)
+        drawRoundRect(sheen,top,inner,corner)
+        drawRoundRect(tone.copy(alpha=if(enabled).40f else .12f),top,inner,corner,style=Stroke(.7.dp.toPx()))
+    }
+}
+
+internal fun Modifier.navHalo(tone:Color,selected:Boolean)=drawWithCache{
+    val radius=size.width*.55f
+    val brush=Brush.radialGradient(listOf(tone.copy(alpha=.22f),tone.copy(alpha=.075f),Color.Transparent),Offset(size.width/2,size.height/2),radius.coerceAtLeast(1f))
+    onDrawBehind{
+        if(selected){
+            drawRoundRect(brush,cornerRadius=CornerRadius(size.height/2))
+            drawRoundRect(tone.copy(alpha=.10f),cornerRadius=CornerRadius(size.height/2),style=Stroke(.6.dp.toPx()))
+        }
+    }
+}
+
+@Composable internal fun GlassProgress(progress:()->Float,modifier:Modifier=Modifier,tone:Color=Color(0xFF83E9FF)){
+    val value=GlassStyle.progress(progress())
+    androidx.compose.foundation.Canvas(modifier.semantics{progressBarRangeInfo=ProgressBarRangeInfo(value,0f..1f)}){
+        val radius=CornerRadius(size.height/2)
+        drawRoundRect(Color(0xFF2A4055),cornerRadius=radius)
+        drawRoundRect(tone.copy(alpha=.13f),cornerRadius=radius,style=Stroke(.65.dp.toPx()))
+        if(value>0f){
+            val width=size.width*value
+            val fill=Size(width,size.height)
+            val end=Offset(width.coerceAtLeast(1f),size.height)
+            drawRoundRect(tone.copy(alpha=.10f),size=fill,cornerRadius=radius,style=Stroke(3.dp.toPx()))
+            drawRoundRect(Brush.linearGradient(listOf(tone.copy(alpha=.65f),lerp(tone,Color.White,.25f)),Offset.Zero,end),size=fill,cornerRadius=radius)
         }
     }
 }
@@ -60,5 +122,5 @@ internal fun Modifier.systemFrame(tone:Color=Color(0xFF83E9FF),ornate:Boolean=fa
         surfaceContainerHigh=Color(0xFF172A42),surfaceContainerHighest=Color(0xFF213954),
         outline=Color(0xFF527A96),outlineVariant=Color(0xFF304963),inverseSurface=white,inverseOnSurface=ink,
         error=Color(0xFFFF9C9C),onError=ink
-    ),shapes=Shapes(extraSmall=androidx.compose.foundation.shape.CutCornerShape(2.dp),small=androidx.compose.foundation.shape.CutCornerShape(4.dp),medium=androidx.compose.foundation.shape.CutCornerShape(6.dp),large=androidx.compose.foundation.shape.CutCornerShape(8.dp),extraLarge=androidx.compose.foundation.shape.CutCornerShape(10.dp)),content=content)
+    ),shapes=Shapes(extraSmall=RoundedCornerShape(4.dp),small=RoundedCornerShape(8.dp),medium=RoundedCornerShape(12.dp),large=RoundedCornerShape(16.dp),extraLarge=RoundedCornerShape(20.dp)),content=content)
 }

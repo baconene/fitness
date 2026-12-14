@@ -8,7 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,11 +45,11 @@ internal fun rarityTone(rarity:String):Color=when(rarityToneName(rarity)){
     else->Color(0xFFB6C4DB)
 }
 
-@Composable internal fun SystemAction(label:String,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,tone:Color=Color(0xFF83E9FF),motion:Boolean=ValueAnimator.areAnimatorsEnabled(),secondary:Boolean=false){
+@Composable internal fun SystemAction(label:String,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,tone:Color=Color(0xFF83E9FF),motion:Boolean=ValueAnimator.areAnimatorsEnabled(),secondary:Boolean=false,compact:Boolean=false){
     val source=remember{MutableInteractionSource()}
     val pressed by source.collectIsPressedAsState()
     val scale=animateFloatAsState(SystemMotion.pressScale(pressed,motion),if(motion)tween(SystemMotion.PressMs,easing=SystemMotion.Out)else snap(),label="action press")
-    Button(onClick=onClick,enabled=enabled,interactionSource=source,modifier=modifier.heightIn(min=48.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value},shape=CutCornerShape(topStart=9.dp,bottomEnd=9.dp),colors=ButtonDefaults.buttonColors(containerColor=if(secondary)Color(0xFF15314A)else tone,contentColor=if(secondary)tone else Color(0xFF080C19),disabledContainerColor=Color(0xFF26374F),disabledContentColor=Color(0xFFA8B6D0))){Text(label,fontWeight=FontWeight.SemiBold)}
+    Button(onClick=onClick,enabled=enabled,interactionSource=source,modifier=modifier.heightIn(min=48.dp).graphicsLayer{scaleX=scale.value;scaleY=scale.value}.glassAction(tone,enabled,secondary),shape=RoundedCornerShape(14.dp),contentPadding=if(compact)PaddingValues(horizontal=8.dp,vertical=4.dp)else ButtonDefaults.ContentPadding,colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,contentColor=if(secondary)tone else Color(0xFF080C19),disabledContainerColor=Color.Transparent,disabledContentColor=Color(0xFFA8B6D0))){Text(label,fontWeight=FontWeight.SemiBold,maxLines=if(compact)1 else 2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}
 }
 
 @Composable internal fun SystemPanel(tone:Color=Color(0xFF83E9FF),ornate:Boolean=false,content:@Composable ColumnScope.()->Unit){
