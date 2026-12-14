@@ -63,7 +63,11 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
     val scrollable=GlassStyle.useScrollableTraining(maxWidth.value,maxHeight.value,fontScale)
     val page=if(scrollable)Modifier.fillMaxSize().verticalScroll(rememberScrollState())else Modifier.fillMaxSize()
     Column(page.padding(horizontal=GlassStyle.ScreenPaddingDp.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        if(scrollable){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){SystemTextAction(onClick=onLeave,enabled=enabled){Text("‹ Train")};SystemTextAction(onClick={overview=true}){Text("Overview")}}
+            Text("LIVE WORKOUT",fontSize=12.sp,color=ice)
+            Text(workout.clean("name"),fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.semantics{heading()})
+        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             SystemTextAction(onClick=onLeave,enabled=enabled,contentPadding=PaddingValues(5.dp)){Text("‹ Train",color=ice)}
             Column(Modifier.weight(1f)){Text("LIVE WORKOUT",fontSize=10.sp,color=ice,letterSpacing=1.sp);Text(workout.clean("name"),fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.semantics{heading()})}
             SystemTextAction(onClick={overview=true},contentPadding=PaddingValues(4.dp)){Text("Overview")}
@@ -79,13 +83,16 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
                 val timed=exercise.clean("exercise_type") in listOf("cardio","mobility","stretching")
                 val target=next.clean("target_reps")
                 val previous=next.optJSONObject("previous_set")
-                Column((if(scrollable)Modifier.fillMaxWidth()else Modifier.weight(1f).fillMaxWidth()).systemFrame(ice,true).padding(horizontal=GlassStyle.PanelPaddingDp.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                BoxWithConstraints((if(scrollable)Modifier.fillMaxWidth()else Modifier.weight(1f).fillMaxWidth()).systemFrame(ice,true).padding(GlassStyle.PanelPaddingDp.dp)){
+                val fullGuide=scrollable||maxHeight<230.dp
+                Column((if(scrollable)Modifier.fillMaxWidth()else if(fullGuide)Modifier.fillMaxSize().verticalScroll(rememberScrollState())else Modifier.fillMaxSize()),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Text("EXERCISE "+(exercises.indexOf(next)+1)+"/"+exercises.size+"  ·  SET "+set.optInt("set_number")+"/"+next.rows("workout_sets").size,color=ice,fontSize=11.sp,fontWeight=FontWeight.Bold)
                     Text(exercise.clean("name"),fontSize=22.sp,fontWeight=FontWeight.Bold,modifier=Modifier.semantics{heading()})
                     if(target.isNotBlank()&&!timed)Text("Target: $target reps",color=dim,fontSize=12.sp)
-                    ExerciseDemo(exercise.clean("slug"),exercise.clean("name"),exercise.clean("instructions"),motion,if(scrollable)Modifier.fillMaxWidth()else Modifier.weight(1f).fillMaxWidth(),compact=!scrollable)
+                    ExerciseDemo(exercise.clean("slug"),exercise.clean("name"),exercise.clean("instructions"),motion,if(fullGuide)Modifier.fillMaxWidth()else Modifier.weight(1f).fillMaxWidth(),compact=!fullGuide)
                 }
-                SetConsole(set,timed,target,previous,enabled,motion,rest,feedback,notice,onDismissRest){body->onSave(id,set.optInt("id"),body,if(done+1<sets.size)next.optInt("rest_seconds",60) else 0)}
+                }
+                SetConsole(set,timed,target,previous,enabled,motion,rest,feedback,notice,onDismissRest,scrollable){body->onSave(id,set.optInt("id"),body,if(done+1<sets.size)next.optInt("rest_seconds",60) else 0)}
             }
         }else{
             Column((if(scrollable)Modifier.fillMaxWidth()else Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())).padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -128,7 +135,7 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
     if(adding)SystemDialog(onDismissRequest={adding=false},caption="SYSTEM / EXERCISE SELECT",title={Text("Add exercise")},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())){ExercisePicker(data.rows("exerciseOptions").filter{option->exercises.none{it.optInt("exercise_id")==option.optInt("id")}},enabled){ex,n->onAdd(id,ex.optInt("id"),n);adding=false}}},confirmButton={SystemTextAction(onClick={adding=false}){Text("Close")}})
 }
 
-@Composable private fun SetConsole(set:JSONObject,timed:Boolean,target:String,previous:JSONObject?,enabled:Boolean,motion:Boolean,rest:Int,feedback:String,notice:String,dismissRest:()->Unit,save:(JSONObject)->Unit){
+@Composable private fun SetConsole(set:JSONObject,timed:Boolean,target:String,previous:JSONObject?,enabled:Boolean,motion:Boolean,rest:Int,feedback:String,notice:String,dismissRest:()->Unit,expandedLayout:Boolean,save:(JSONObject)->Unit){
     var reps by rememberSaveable{mutableIntStateOf(0)}
     var weight by rememberSaveable{mutableStateOf("")}
     var distance by rememberSaveable{mutableStateOf("")}
@@ -144,8 +151,15 @@ private val quickOut=CubicBezierEasing(.23f,1f,.32f,1f)
     fun change(n:Int){reps=n.coerceIn(0,999);haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)}
     fun dialog(which:String,value:String){edit=which;input=value}
     val valid=(if(timed)elapsed>0 else reps>0)&&enabled
-    Column(Modifier.fillMaxWidth().systemFrame(ice).padding(horizontal=GlassStyle.PanelPaddingDp.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    Column(Modifier.fillMaxWidth().systemFrame(ice).padding(horizontal=GlassStyle.PanelPaddingDp.dp,vertical=GlassStyle.PanelPaddingDp.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        if(expandedLayout){
+            Text(if(timed)"Active time" else "Set timer",color=dim,fontSize=12.sp)
+            Text(formatTrainingTime(elapsed),fontSize=25.sp,fontWeight=FontWeight.Bold,color=ice)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                HudButton(if(since>0)"Pause" else if(elapsed>0)"Resume" else "Start",{if(since>0)pause()else{if(rest>0)dismissRest();since=SystemClock.elapsedRealtime()}},Modifier.weight(1f),enabled,motion,a11yLabel=if(since>0)"Pause set timer" else if(elapsed>0)"Resume set timer" else "Start set timer")
+                SystemTextAction(onClick={since=0;accumulated=0;elapsed=0},enabled=enabled,a11yLabel="Reset set timer"){Text("Reset")}
+            }
+        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Column(Modifier.weight(1f)){Text(if(timed)"Active time" else "Set timer",color=dim,fontSize=12.sp);Text(formatTrainingTime(elapsed),fontSize=25.sp,fontWeight=FontWeight.Bold,color=ice)}
             HudButton(if(since>0)"Pause" else if(elapsed>0)"Resume" else "Start",{if(since>0)pause()else{if(rest>0)dismissRest();since=SystemClock.elapsedRealtime()}},Modifier.weight(.85f),enabled,motion,a11yLabel=if(since>0)"Pause set timer" else if(elapsed>0)"Resume set timer" else "Start set timer")
             SystemTextAction(onClick={since=0;accumulated=0;elapsed=0},enabled=enabled,a11yLabel="Reset set timer"){Text("Reset")}

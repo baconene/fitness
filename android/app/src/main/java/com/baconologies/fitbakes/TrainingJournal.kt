@@ -48,6 +48,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
 
 @Composable fun TrainingJournal(token:String,refresh:Int,resumeTick:Int,motion:Boolean,enabled:Boolean,openWorkout:(Int,String)->Unit,viewWorkout:(Int)->Unit){
     val api=remember{NativeApi()}
+    var dateList by rememberSaveable{mutableStateOf(false)}
     var selected by rememberSaveable { mutableStateOf("") }
     var monthKey by rememberSaveable { mutableStateOf("") }
     var today by remember{mutableStateOf("")}
@@ -100,6 +101,8 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.getDefault())),fontWeight=FontWeight.Bold,fontSize=18.sp,modifier=Modifier.weight(1f),textAlign=TextAlign.Center)
                 SystemTextAction(onClick={monthKey=month.plusMonths(1).toString()},a11yLabel="Next month"){Text("›",fontSize=25.sp)}
             }
+            SystemTextAction(onClick={dateList=true},modifier=Modifier.fillMaxWidth()){Text("Choose a date from list")}
+            if(dateList)SystemDialog(onDismissRequest={dateList=false},caption="SYSTEM / CALENDAR",title={Text("Select a day")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){calendarDates(month).filter{YearMonth.from(it)==month}.forEach{date->SystemTextAction(onClick={selected=date.toString();dateList=false},modifier=Modifier.fillMaxWidth()){Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d",Locale.getDefault())))}}}},confirmButton={SystemTextAction(onClick={dateList=false}){Text("Close")}})
             BoxWithConstraints(Modifier.fillMaxWidth()){
                 val gridWidth=maxWidth.coerceAtLeast(384.dp)
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)){

@@ -88,6 +88,35 @@ jobs:
           name: fitbakes-android
           path: dist/*.apk
           if-no-files-found: error
+      - name: Enable emulator acceleration for UI review
+        if: github.ref == 'refs/heads/review/ui-accessibility-spacing'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator spacing and accessibility smoke tests
+        if: github.ref == 'refs/heads/review/ui-accessibility-spacing'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            gradle -p android :app:connectedDebugAndroidTest
+            mkdir -p review-captures
+            adb exec-out run-as com.baconologies.fitbakes.preview cat files/review-training-normal.png > review-captures/training-normal.png
+            adb exec-out run-as com.baconologies.fitbakes.preview cat files/review-training-large-text.png > review-captures/training-large-text.png
+      - name: Upload UI review evidence
+        if: always() && github.ref == 'refs/heads/review/ui-accessibility-spacing'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-accessibility-review
+          path: |
+            review-captures/
+            android/app/build/reports/androidTests/
+          if-no-files-found: warn
       - name: Verify production activity API before publication
         if: github.ref == 'refs/heads/main'
         shell: bash

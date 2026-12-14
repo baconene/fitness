@@ -125,8 +125,8 @@ class HealthPrivacyActivity:Activity(){
                 Column(horizontalAlignment=Alignment.CenterHorizontally){Text("ACTIVE TIME",fontSize=10.sp,color=muted,letterSpacing=1.sp);Text(formatTrainingTime(elapsed.toInt()),fontSize=38.sp,fontWeight=FontWeight.Black,color=Color.White);Text(if(snapshot?.optBoolean("paused")==true)"PAUSED" else if(snapshot==null)"STANDBY" else "SESSION",fontSize=10.sp,color=cyan)}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Column(Modifier.weight(1f).systemFrame(cyan).padding(16.dp)){Text("DISTANCE",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("gpsReady")==true)String.format(Locale.ROOT,"%.2f km",distance/1000)else "— km",fontSize=21.sp,fontWeight=FontWeight.Bold)}
-                Column(Modifier.weight(1f).systemFrame(cyan).padding(16.dp)){Text("STEPS",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("sensor")==true)snapshot.optInt("steps").toString()else "—",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f).systemFrame(cyan).padding(horizontal=18.dp,vertical=16.dp)){Text("DISTANCE",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("gpsReady")==true)String.format(Locale.ROOT,"%.2f km",distance/1000)else "— km",fontSize=21.sp,fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f).systemFrame(cyan).padding(horizontal=18.dp,vertical=16.dp)){Text("STEPS",color=muted,fontSize=10.sp);Text(if(snapshot?.optBoolean("sensor")==true)snapshot.optInt("steps").toString()else "—",fontSize=21.sp,fontWeight=FontWeight.Bold)}
             }
             Text(if(snapshot?.optBoolean("gpsReady")==true)"GPS distance · filtered fixes" else if(snapshot==null)"GPS or step sensor · manual option available" else "GPS distance unavailable / acquiring signal",fontSize=12.sp,color=muted)
             if(distance>0&&elapsed>0)Text("Pace "+formatTrainingTime((elapsed/(distance/1000)).toInt())+" / km",fontSize=13.sp,color=cyan)
