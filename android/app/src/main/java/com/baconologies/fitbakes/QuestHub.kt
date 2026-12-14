@@ -32,7 +32,7 @@ fun questProgress(current:Double,target:Double):Float=if(target<=0)0f else (curr
 private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd('0').trimEnd('.')
 
 @Composable fun QuestSummary(summary:JSONObject,motion:Boolean){
-    Row(Modifier.fillMaxWidth().systemFrame(cyan,true).padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+    Row(Modifier.fillMaxWidth().systemFrame(cyan,true).padding(GlassStyle.PanelPaddingDp.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("daily","weekly").forEach{type->
             val group=summary.obj(type);val total=group.optInt("total");val done=group.optInt("completed")
             val value by animateFloatAsState(questProgress(done.toDouble(),total.toDouble()),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label=type)
@@ -65,13 +65,13 @@ private fun number(n:Double):String=String.format(Locale.ROOT,"%.3f",n).trimEnd(
         if(!active)Text(if(q.clean("status")=="Completed")"✓ Reward claimed" else q.clean("status"),color=if(q.clean("status")=="Completed")gold else muted,fontSize=12.sp)
         else if(q.optBoolean("claimable"))SystemAction("Claim reward",claim,Modifier.fillMaxWidth(),enabled,gold,motion)
         else when(action){
-            "water"->{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(250,500).forEach{ml->SystemAction("+$ml mL",{water(ml)},Modifier.weight(1f),enabled,tone,motion,secondary=true)};SystemAction("Custom",{custom=true},Modifier.weight(1f),enabled,tone,motion,secondary=true)}
-                TextButton(onClick=health){Text("Review water logs")}}
-            "walk","steps"->{SystemAction(if(action=="steps")"Track walk / sync steps" else "Start walking",walk,Modifier.fillMaxWidth(),enabled,tone,motion);TextButton(onClick=walk){Text("Manual log & history")}}
+            "water"->{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(250,500).forEach{ml->SystemAction("+$ml mL",{water(ml)},Modifier.weight(1f),enabled,tone,motion,secondary=true)}};SystemAction("Custom amount",{custom=true},Modifier.fillMaxWidth(),enabled,tone,motion,secondary=true)}
+                SystemTextAction(onClick=health){Text("Review water logs")}}
+            "walk","steps"->{SystemAction(if(action=="steps")"Track walk / sync steps" else "Start walking",walk,Modifier.fillMaxWidth(),enabled,tone,motion);SystemTextAction(onClick=walk){Text("Manual log & history")}}
             "train"->SystemAction("Start / resume workout",train,Modifier.fillMaxWidth(),enabled,tone,motion)
             "measurement"->SystemAction("Log measurement",health,Modifier.fillMaxWidth(),enabled,tone,motion)
             else->Text("Progress updates from eligible recorded activity. No direct action available.",color=muted,fontSize=12.sp)
         }
     }
-    if(custom)SystemDialog(onDismissRequest={custom=false},caption="SYSTEM / HYDRATION",title={Text("Log water consumed")},text={OutlinedTextField(amount,{amount=it},label={Text("Amount (mL)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)},confirmButton={TextButton(onClick={amount.toIntOrNull()?.let(water);custom=false;amount=""},enabled=enabled&&amount.toIntOrNull()?.let{it in 1..5000}==true){Text("Save")}},dismissButton={TextButton(onClick={custom=false}){Text("Cancel")}})
+    if(custom)SystemDialog(onDismissRequest={custom=false},caption="SYSTEM / HYDRATION",title={Text("Log water consumed")},text={OutlinedTextField(amount,{amount=it},label={Text("Amount (mL)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)},confirmButton={SystemTextAction(onClick={amount.toIntOrNull()?.let(water);custom=false;amount=""},enabled=enabled&&amount.toIntOrNull()?.let{it in 1..5000}==true){Text("Save")}},dismissButton={SystemTextAction(onClick={custom=false}){Text("Cancel")}})
 }

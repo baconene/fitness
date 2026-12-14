@@ -23,14 +23,29 @@ internal object GlassStyle {
     const val PanelRadiusDp=16f
     const val EdgeAlpha=.46f
     const val EdgeWidthDp=.65f
-    const val ButtonRadiusDp=14f
+    const val ButtonRadiusDp=12f
+    const val FrameInsetDp=6f
+    const val ContentInsetDp=16f
+    const val PanelPaddingDp=FrameInsetDp+ContentInsetDp
+    const val ScreenPaddingDp=12f // 18dp to visible frame
+    const val TouchTargetDp=48f
+    const val ControlGapDp=8f
+    fun useScrollableTraining(width:Float,height:Float,fontScale:Float)=width<360f||height<700f||fontScale>1.15f
+    fun contrast(foreground:Int,background:Int):Double {
+        fun luminance(rgb:Int):Double {
+            fun linear(v:Int):Double {val x=v/255.0;return if(x<=.04045)x/12.92 else Math.pow((x+.055)/1.055,2.4)}
+            return .2126*linear((rgb shr 16) and 255)+.7152*linear((rgb shr 8) and 255)+.0722*linear(rgb and 255)
+        }
+        val a=luminance(foreground);val b=luminance(background)
+        return (maxOf(a,b)+.05)/(minOf(a,b)+.05)
+    }
     fun progress(value:Float)=if(value.isFinite())value.coerceIn(0f,1f)else 0f
 }
 
 // Cached brushes and low-opacity stroke layers approximate bloom without
 // full-screen blur or a constantly running animation.
 internal fun Modifier.systemFrame(tone:Color=Color(0xFF83E9FF),ornate:Boolean=false)=drawWithCache {
-    val inset=6.dp.toPx()
+    val inset=GlassStyle.FrameInsetDp.dp.toPx()
     val w=size.width;val h=size.height
     val origin=Offset(inset,inset)
     val inner=Size((w-2*inset).coerceAtLeast(0f),(h-2*inset).coerceAtLeast(0f))
@@ -47,12 +62,12 @@ internal fun Modifier.systemFrame(tone:Color=Color(0xFF83E9FF),ornate:Boolean=fa
         drawRoundRect(glass,origin,inner,corner)
         drawRoundRect(mist,origin,inner,corner)
         drawRoundRect(warm,origin,inner,corner)
-        listOf(11f to .018f,8f to .025f,5f to .040f,3f to .065f,1.5f to .09f).forEach{(width,alpha)->
+        listOf(10f to .012f,7f to .020f,4f to .035f,2f to .045f).forEach{(width,alpha)->
             drawRoundRect(tone.copy(alpha=alpha),origin,inner,corner,style=Stroke(width.dp.toPx()))
         }
         drawRoundRect(edge,origin,inner,corner,style=Stroke(GlassStyle.EdgeWidthDp.dp.toPx()))
         if(w>2*innerInset&&h>2*innerInset){
-            drawRoundRect(tone.copy(alpha=.10f),Offset(innerInset,innerInset),Size(w-2*innerInset,h-2*innerInset),CornerRadius((r-4.dp.toPx()).coerceAtLeast(0f)),style=Stroke(.5.dp.toPx()))
+            drawRoundRect(tone.copy(alpha=.065f),Offset(innerInset,innerInset),Size(w-2*innerInset,h-2*innerInset),CornerRadius((r-4.dp.toPx()).coerceAtLeast(0f)),style=Stroke(.5.dp.toPx()))
         }
         filigree.forEach{p->
             val d=2.dp.toPx()
@@ -70,16 +85,16 @@ internal fun Modifier.glassAction(tone:Color,enabled:Boolean,secondary:Boolean)=
     val colors=when{
         !enabled->listOf(Color(0xFF233449),Color(0xFF1A293B))
         secondary->listOf(Color(0xFF18364B),Color(0xFF102438),Color(0xFF18364B))
-        else->listOf(lerp(tone,Color(0xFF244E62),.30f),lerp(tone,Color.White,.16f),lerp(tone,Color(0xFF244E62),.30f))
+        else->listOf(lerp(tone,Color.White,.10f),lerp(tone,Color(0xFF244E62),.18f))
     }
-    val fill=Brush.horizontalGradient(colors)
-    val sheen=Brush.verticalGradient(listOf(Color.White.copy(alpha=if(enabled&&!secondary).13f else .03f),Color.Transparent,Color.Transparent))
+    val fill=Brush.verticalGradient(colors)
+    val sheen=Brush.verticalGradient(listOf(Color.White.copy(alpha=if(enabled&&!secondary).06f else .02f),Color.Transparent,Color.Transparent))
     onDrawBehind{
         if(inner.minDimension<=0f)return@onDrawBehind
-        if(enabled&&!secondary) listOf(6f to .045f,3f to .10f).forEach{(width,alpha)->drawRoundRect(tone.copy(alpha=alpha),top,inner,corner,style=Stroke(width.dp.toPx()))}
+        if(enabled&&!secondary) listOf(4f to .025f,2f to .04f).forEach{(width,alpha)->drawRoundRect(tone.copy(alpha=alpha),top,inner,corner,style=Stroke(width.dp.toPx()))}
         drawRoundRect(fill,top,inner,corner)
         drawRoundRect(sheen,top,inner,corner)
-        drawRoundRect(tone.copy(alpha=if(enabled).40f else .12f),top,inner,corner,style=Stroke(.7.dp.toPx()))
+        if(enabled&&secondary)drawRoundRect(lerp(tone,Color(0xFF18364B),.35f),top,inner,corner,style=Stroke(.75.dp.toPx()))
     }
 }
 

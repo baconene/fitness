@@ -9,6 +9,7 @@ for(const name of files){
   const source=readFileSync(resolve(root,name),'utf8');
   if(/\b(?:AlertDialog|Card|ElevatedCard|OutlinedCard)\s*\(/.test(source))failures.push(name+': unapproved default Material card/dialog');
   if(!['SystemMotion.kt','LiveTrainingHud.kt'].includes(name)&&/\b(?:Button|OutlinedButton|ElevatedButton|FilledTonalButton)\s*\(/.test(source))failures.push(name+': primary control bypasses SystemAction');
+  if(name!=='SystemMotion.kt'&&/\bTextButton\s*\(/.test(source))failures.push(name+': unapproved text action bypasses minimum touch target');
   if(name==='MainActivity.kt'&&(!source.includes('FitbakesTheme {')||/LARAVEL CONNECTED|Text\("Refresh"\)/.test(source)))failures.push(name+': theme or forbidden integration label');
   if(name==='WalkingScreen.kt'&&(!source.includes('SystemPanel(cyan,true)')||!source.includes('SystemAction("Finish walk"')))failures.push(name+': missing movement system frame or finish control');
 }

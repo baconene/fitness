@@ -69,10 +69,11 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
     DisposableEffect(imageLoader){onDispose{imageLoader.shutdown()}}
     var showGuide by remember(slug){mutableStateOf(false)}
     val fullGuide=listOf(guide,instructions).filter{it.isNotBlank()&&it!="null"}.distinct().joinToString("\n\n").ifBlank{"No exercise-specific instructions available. Ask a qualified trainer before attempting unfamiliar movements."}
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-        Text(if(compact)"DEMONSTRATION" else "MOVEMENT DEMONSTRATION",fontSize=11.sp,color=GuideCyan,fontWeight=FontWeight.Bold)
-        if(hasGif) TextButton(onClick={playing=!playing;failed=false}){Text(if(playing)"Pause demo" else "Play demo",fontSize=12.sp)}
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        if(compact)SystemTextAction(onClick={showGuide=true},modifier=Modifier.weight(1f)){Text("How to perform ›",color=GuideCyan,fontSize=13.sp)}
+        else Text("MOVEMENT DEMONSTRATION",modifier=Modifier.weight(1f),fontSize=12.sp,color=GuideCyan,fontWeight=FontWeight.Bold)
+        if(hasGif)SystemTextAction(onClick={playing=!playing;failed=false},a11yLabel=if(playing)"Pause exercise demonstration" else "Play exercise demonstration"){Text(if(playing)"Pause demo" else "Play demo",fontSize=13.sp)}
     }
     if((hasGif&&playing&&!failed)||hasPoster){
         val extension=if(hasGif&&playing&&!failed)"gif" else "png"
@@ -81,12 +82,11 @@ fun exerciseAssetSlug(raw:String):String? = raw.trim().lowercase(Locale.ROOT).re
         }
     } else Text("Movement demonstration unavailable for this exercise.",color=GuideMuted,fontSize=13.sp)
     if(compact){
-        TextButton(onClick={showGuide=true},contentPadding=PaddingValues(horizontal=0.dp),modifier=Modifier.heightIn(min=48.dp)){Text("How to perform ›",color=GuideCyan,fontSize=13.sp)}
-        Text(fullGuide,color=Color(0xFFF0F5FF),fontSize=12.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(fullGuide,color=Color(0xFFF0F5FF),fontSize=13.sp,lineHeight=18.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
     }else{
         Text("HOW TO PERFORM",color=GuideCyan,fontSize=12.sp,fontWeight=FontWeight.Bold)
         Text(fullGuide,color=GuideMuted,fontSize=14.sp,lineHeight=20.sp)
     }
     }
-    if(showGuide)SystemDialog(onDismissRequest={showGuide=false},caption="SYSTEM / MOVEMENT GUIDE",title={Text(name)},text={Text(fullGuide)},confirmButton={TextButton(onClick={showGuide=false}){Text("Done")}})
+    if(showGuide)SystemDialog(onDismissRequest={showGuide=false},caption="SYSTEM / MOVEMENT GUIDE",title={Text(name)},text={Text(fullGuide)},confirmButton={SystemTextAction(onClick={showGuide=false}){Text("Done")}})
 }
