@@ -104,9 +104,10 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
             SystemTextAction(onClick={dateList=true},modifier=Modifier.fillMaxWidth()){Text("Choose a date from list")}
             if(dateList)SystemDialog(onDismissRequest={dateList=false},caption="SYSTEM / CALENDAR",title={Text("Select a day")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){calendarDates(month).filter{YearMonth.from(it)==month}.forEach{date->SystemTextAction(onClick={selected=date.toString();dateList=false},modifier=Modifier.fillMaxWidth()){Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d",Locale.getDefault())))}}}},confirmButton={SystemTextAction(onClick={dateList=false}){Text("Close")}})
             BoxWithConstraints(Modifier.fillMaxWidth()){
-                val gridWidth=maxWidth.coerceAtLeast(384.dp)
+                val availableWidth=maxWidth
+                val gridWidth=availableWidth.coerceAtLeast(384.dp)
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    if(maxWidth<384.dp)Text("Swipe sideways to view all days",color=muted,fontSize=12.sp)
+                    if(availableWidth<384.dp)Text("Swipe sideways to view all days",color=muted,fontSize=12.sp)
                     Column(Modifier.horizontalScroll(rememberScrollState()).width(gridWidth),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("M","T","W","T","F","S","S").forEach{label->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(label,color=muted,fontSize=11.sp)}}}
             val days=monthData?.takeIf{it.optInt("year")==month.year&&it.optInt("month")==month.monthValue}?.obj("days")?:JSONObject()
