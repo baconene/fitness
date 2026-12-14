@@ -3,6 +3,10 @@ package com.baconologies.fitbakes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -75,7 +79,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
         Text("Upcoming workouts",fontSize=20.sp,fontWeight=FontWeight.Bold)
         val upcoming=monthData?.rows("upcoming").orEmpty()
         if(monthData==null&&!monthError)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(monthError)JournalCard{Text("Unable to load the training schedule.",color=muted);TextButton(onClick={retry++}){Text("Try again")}}
+        if(monthError)JournalCard{Text("Unable to load the training schedule.",color=muted);SystemTextAction(onClick={retry++}){Text("Try again")}}
         if(monthData!=null&&upcoming.isEmpty())JournalCard{Text("No upcoming workouts planned.",color=muted);Text("Choose a date or create a workout below.",fontSize=12.sp,color=muted)}
         if(upcoming.isNotEmpty()){
             val next=upcoming.first()
@@ -83,7 +87,7 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
             if(upcoming.size>1)JournalCard{
                 Text("Later sessions",color=blue,fontSize=12.sp,fontWeight=FontWeight.Bold)
                 upcoming.drop(1).forEach{workout->
-                    TextButton(onClick={val date=workout.clean("date");if(date.isNotBlank()){selected=date;monthKey=YearMonth.from(LocalDate.parse(date)).toString()}},modifier=Modifier.fillMaxWidth()){
+                    SystemTextAction(onClick={val date=workout.clean("date");if(date.isNotBlank()){selected=date;monthKey=YearMonth.from(LocalDate.parse(date)).toString()}},modifier=Modifier.fillMaxWidth()){
                         Row(Modifier.fillMaxWidth()){Text(workout.clean("name"),Modifier.weight(1f));Text(workout.clean("date"),color=muted,fontSize=12.sp)}
                     }
                 }
@@ -92,14 +96,19 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
         val month=monthKey.takeIf{it.isNotBlank()}?.let{YearMonth.parse(it)}
         if(month!=null)JournalCard{
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton(onClick={monthKey=month.minusMonths(1).toString()}){Text("‹",fontSize=25.sp)}
-                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.getDefault())),fontWeight=FontWeight.Bold,fontSize=18.sp)
-                TextButton(onClick={monthKey=month.plusMonths(1).toString()}){Text("›",fontSize=25.sp)}
+                SystemTextAction(onClick={monthKey=month.minusMonths(1).toString()},a11yLabel="Previous month"){Text("‹",fontSize=25.sp)}
+                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.getDefault())),fontWeight=FontWeight.Bold,fontSize=18.sp,modifier=Modifier.weight(1f),textAlign=TextAlign.Center)
+                SystemTextAction(onClick={monthKey=month.plusMonths(1).toString()},a11yLabel="Next month"){Text("›",fontSize=25.sp)}
             }
-            Row(Modifier.fillMaxWidth()){listOf("M","T","W","T","F","S","S").forEach{label->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(label,color=muted,fontSize=11.sp)}}}
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val gridWidth=maxWidth.coerceAtLeast(384.dp)
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    if(maxWidth<384.dp)Text("Swipe sideways to view all days",color=muted,fontSize=12.sp)
+                    Column(Modifier.horizontalScroll(rememberScrollState()).width(gridWidth),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("M","T","W","T","F","S","S").forEach{label->Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(label,color=muted,fontSize=11.sp)}}}
             val days=monthData?.takeIf{it.optInt("year")==month.year&&it.optInt("month")==month.monthValue}?.obj("days")?:JSONObject()
             calendarDates(month).chunked(7).forEach{week->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     week.forEach{date->
                         val key=date.toString()
                         val records=days.rows(key)
@@ -107,22 +116,25 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
                         val selectionColor by animateColorAsState(if(isSelected)Color(0xFF253E60)else Color.Transparent,if(motion)tween(SystemMotion.StateMs,easing=SystemMotion.Out)else snap(),label="selected date")
                         val tone=when{records.any{it.clean("status")=="in_progress"}->gold;records.any{it.clean("status")=="completed"}->Color(0xFF6BE0AE);records.isNotEmpty()->blue;else->Color.Transparent}
                         val shape=androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-                        Column(Modifier.weight(1f).heightIn(min=50.dp).clip(shape).background(selectionColor).border(if(isSelected||key==today)1.dp else 0.dp,if(isSelected||key==today)blue.copy(alpha=.45f) else Color.Transparent,shape)
+                        Column(Modifier.weight(1f).sizeIn(minWidth=48.dp,minHeight=48.dp).clip(shape).background(selectionColor).border(if(isSelected||key==today)1.dp else 0.dp,if(isSelected||key==today)blue.copy(alpha=.45f) else Color.Transparent,shape)
                             .clickable(role=Role.Button){selected=key;if(YearMonth.from(date)!=month)monthKey=YearMonth.from(date).toString()}
-                            .semantics{contentDescription=date.toString()+if(records.isNotEmpty())", "+records.size+" workout records" else ", no scheduled workout"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                            Text(date.dayOfMonth.toString(),fontSize=14.sp,fontWeight=if(isSelected)FontWeight.Bold else FontWeight.Normal,color=if(YearMonth.from(date)==month)Color.White else muted.copy(alpha=.55f))
+                            .semantics{this.selected=isSelected;contentDescription=date.toString()+if(records.isNotEmpty())", "+records.joinToString{it.clean("status").replace("_"," ")} else ", no scheduled workout"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                            Text(date.dayOfMonth.toString(),fontSize=14.sp,fontWeight=if(isSelected)FontWeight.Bold else FontWeight.Normal,color=if(YearMonth.from(date)==month)Color.White else muted)
                             Box(Modifier.padding(top=4.dp).size(5.dp).background(tone,CutCornerShape(2.dp)))
                         }
                     }
                 }
             }
+                    }
+                }
+            }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Text("● Planned",fontSize=10.sp,color=blue);Text("● Active",fontSize=10.sp,color=gold);Text("● Completed",fontSize=10.sp,color=Color(0xFF6BE0AE))}
-            TextButton(onClick={if(today.isNotBlank()){selected=today;monthKey=YearMonth.from(LocalDate.parse(today)).toString()}}){Text("Today")}
+            SystemTextAction(onClick={if(today.isNotBlank()){selected=today;monthKey=YearMonth.from(LocalDate.parse(today)).toString()}}){Text("Today")}
         }
         if(selected.isNotBlank()){
             Text(LocalDate.parse(selected).format(DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy",Locale.getDefault())),fontSize=20.sp,fontWeight=FontWeight.Bold)
             if(dayData?.clean("date")!=selected&&!dayError)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(dayError)JournalCard{Text("Unable to load this day's records.",color=muted);TextButton(onClick={retry++}){Text("Try again")}}
+            if(dayError)JournalCard{Text("Unable to load this day's records.",color=muted);SystemTextAction(onClick={retry++}){Text("Try again")}}
             dayData?.takeIf{it.clean("date")==selected}?.let{day->
                 val future=day.optBoolean("future")
                 val health=day.obj("health")
@@ -199,9 +211,9 @@ fun calendarDates(month:YearMonth):List<LocalDate>{
             MetricLine(exercise.clean("name"),exercise.optInt("sets").toString()+" sets")
             if(expanded)exercise.rows("results").forEach{set->val metrics=listOfNotNull(set.clean("reps_completed").takeIf{it.isNotBlank()}?.let{"$it reps"},set.clean("weight_kg").takeIf{it.isNotBlank()}?.let{"$it kg"},set.clean("duration_seconds").takeIf{it.isNotBlank()}?.let{"$it sec"},set.clean("distance_km").takeIf{it.isNotBlank()}?.let{"$it km"});Text("Set "+set.optInt("set_number")+" · "+metrics.joinToString(" · "),fontSize=12.sp,color=muted)}
         }
-        if(exercises.isNotEmpty())TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Show less" else "View exercise details")}
+        if(exercises.isNotEmpty())SystemTextAction(onClick={expanded=!expanded}){Text(if(expanded)"Show less" else "View exercise details")}
         if(status=="completed")Text("+"+workout.optInt("xp")+" XP earned",color=gold)
         if(status in listOf("planned","paused","in_progress")&&enabled&&total>0)SystemAction(if(status=="in_progress")"Continue workout" else "Start workout",{openWorkout(id,status)},Modifier.fillMaxWidth())
-        else if(status in listOf("planned","paused","completed","in_progress"))TextButton(onClick={viewWorkout(id)}){Text("View workout")}
+        else if(status in listOf("planned","paused","completed","in_progress"))SystemTextAction(onClick={viewWorkout(id)}){Text("View workout")}
     }
 }

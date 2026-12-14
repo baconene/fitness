@@ -69,7 +69,7 @@ internal object SystemWindowMotion {
     }
     Dialog(onDismissRequest={close()},properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnBackPress=true,dismissOnClickOutside=true)){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=16.dp),contentAlignment=Alignment.Center){
-            val bodyLimit=(maxHeight-160.dp).coerceIn(80.dp,420.dp)
+            val bodyLimit=(maxHeight-220.dp).coerceIn(48.dp,420.dp)
             Box(Modifier.widthIn(max=440.dp).fillMaxWidth().graphicsLayer{
                 alpha=progress.value
                 scaleX=SystemWindowMotion.scale(progress.value)
@@ -78,7 +78,7 @@ internal object SystemWindowMotion {
             }.semantics{paneTitle="System window"}){
                 // The illumination is confined to the frame, not a continuous full-screen effect.
                 Column(Modifier.fillMaxWidth().systemFrame(tone,true)
-                    .padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    .padding(GlassStyle.PanelPaddingDp.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Canvas(Modifier.size(22.dp)){
                             val cx=size.width/2;val cy=size.height/2;val r=size.width*.42f
@@ -90,7 +90,7 @@ internal object SystemWindowMotion {
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(caption,color=tone,fontSize=11.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                        TextButton(onClick={close()},enabled=!closing,contentPadding=PaddingValues(4.dp)){Text("×",color=tone,fontSize=24.sp)}
+                        SystemTextAction(onClick={close()},enabled=!closing,a11yLabel="Close System window"){Text("×",color=tone,fontSize=24.sp)}
                     }
                     Box(Modifier.fillMaxWidth().height(2.dp).background(Brush.horizontalGradient(listOf(tone, tone.copy(alpha=.15f),Color.Transparent))))
                     CompositionLocalProvider(LocalContentColor provides pale){
@@ -102,7 +102,7 @@ internal object SystemWindowMotion {
                         }
                     }
                     HorizontalDivider(color=tone.copy(alpha=.28f))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
                         CompositionLocalProvider(LocalContentColor provides faint){dismissButton?.invoke()}
                         CompositionLocalProvider(LocalContentColor provides tone){confirmButton()}
                     }

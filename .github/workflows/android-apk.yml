@@ -1,12 +1,12 @@
 name: Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, review/ui-accessibility-spacing]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: fitbakes-android-main
+  group: fitbakes-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   api-tests:

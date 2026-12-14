@@ -49,8 +49,8 @@ private val gold=Color(0xFFFFD48B)
     val xp=hunter.optInt("currentXp");val required=hunter.optInt("requiredXp")
     val xpProgress=animateFloatAsState(progressFraction(xp,required),if(motion)tween(SystemMotion.ProgressMs,easing=SystemMotion.Out)else snap(),label="hunter xp")
     val shape=CutCornerShape(topStart=18.dp,bottomEnd=18.dp)
-    Box(Modifier.fillMaxWidth().height(370.dp).systemFrame(tone,true)){
-        Canvas(Modifier.fillMaxSize()){
+    Box(Modifier.fillMaxWidth().heightIn(min=370.dp).systemFrame(tone,true)){
+        Canvas(Modifier.matchParentSize()){
             val center=Offset(size.width*.5f,size.height*.49f);val r=min(size.width*.35f,size.height*.30f)
             drawCircle(Brush.radialGradient(listOf(tone.copy(alpha=.31f),Color.Transparent),center,r*1.4f),r*1.4f,center)
             drawCircle(tone.copy(alpha=.25f),r,center,style=Stroke(1.5f))
@@ -64,7 +64,7 @@ private val gold=Color(0xFFFFD48B)
             drawLine(tone,Offset(cx-u*.12f,cy-u*.45f),Offset(cx-u*.03f,cy-u*.42f),3f);drawLine(tone,Offset(cx+u*.03f,cy-u*.42f),Offset(cx+u*.12f,cy-u*.45f),3f)
             drawLine(tone.copy(alpha=.7f),Offset(cx,cy-u*.14f),Offset(cx,cy+u*.17f),3f)
         }
-        Column(Modifier.fillMaxSize().padding(15.dp),verticalArrangement=Arrangement.SpaceBetween){
+        Column(Modifier.fillMaxWidth().heightIn(min=370.dp).padding(GlassStyle.PanelPaddingDp.dp),verticalArrangement=Arrangement.SpaceBetween){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.Top){
                 Column(Modifier.weight(1f)){Text("PLAYER STATUS",color=ice,letterSpacing=2.sp,fontSize=11.sp);Text(hunter.clean("name").ifBlank{"Hunter"},fontSize=25.sp,fontWeight=FontWeight.Black);if(hunter.clean("title").isNotBlank())Text(hunter.clean("title"),color=violet,fontSize=12.sp)}
                 Column(horizontalAlignment=Alignment.End){Text("RANK",color=ice,fontSize=10.sp);Text(rank,fontSize=38.sp,fontWeight=FontWeight.Black,color=tone)}

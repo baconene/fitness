@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -203,9 +204,9 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     NavigationDrawerItem(label={Text(entry.label)},selected=screen==entry,onClick={navigate(entry);scope.launch{drawer.close()}},icon={Text(entry.glyph,color=Cyan,fontSize=20.sp)},shape=RoundedCornerShape(12.dp),colors=NavigationDrawerItemDefaults.colors(selectedContainerColor=Color(0xFF173B53),selectedTextColor=Cyan,unselectedTextColor=White))
                 }
                 HorizontalDivider(color=Rim)
-                TextButton(onClick={scope.launch{drawer.close()};web("/programs")}){Text("Training programs")}
-                TextButton(onClick={scope.launch{drawer.close();update=checkRelease();if(update.isBlank())notice="No newer update found."}}){Text("Check for updates")}
-                TextButton(onClick={if(!writing){writing=true;scope.launch{drawer.close();try{api.request("logout",token,JSONObject())}catch(_:Exception){}finally{resetSession();writing=false}}}}){Text("Sign out")}
+                SystemTextAction(onClick={scope.launch{drawer.close()};web("/programs")}){Text("Training programs")}
+                SystemTextAction(onClick={scope.launch{drawer.close();update=checkRelease();if(update.isBlank())notice="No newer update found."}}){Text("Check for updates")}
+                SystemTextAction(onClick={if(!writing){writing=true;scope.launch{drawer.close();try{api.request("logout",token,JSONObject())}catch(_:Exception){}finally{resetSession();writing=false}}}}){Text("Sign out")}
             }
         }
     }){
@@ -237,7 +238,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                 }
                 if (writing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan, trackColor = Panel)
                 if (update.isNotBlank()) {
-                    TextButton(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
+                    SystemTextAction(onClick = { external(update) }) { Text("New signed APK available • Download", color = Gold) }
                 }
 
                 if (notice.isNotBlank()) {
@@ -249,7 +250,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                         Text("AWAKEN YOUR HUNTER", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         Text("Complete your hunter awakening, then return to the app.", color = Muted)
                         GameButton("Open onboarding", { web("/onboarding") })
-                        TextButton(onClick = { scope.launch { try { api.request("logout",token,JSONObject()) } catch (_: Exception) {} finally { resetSession() } } }) { Text("Sign out") }
+                        SystemTextAction(onClick = { scope.launch { try { api.request("logout",token,JSONObject()) } catch (_: Exception) {} finally { resetSession() } } }) { Text("Sign out") }
                     }
                 } else {
                     Box(Modifier.weight(1f)) {
@@ -271,7 +272,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                             else -> key(screen.path) {
                                 Box(Modifier.fillMaxSize()){
                                 SystemBackdrop(if(screen==lobby)homeScroll else rememberLazyListState(),motion&&screen==lobby)
-                                LazyColumn(Modifier.fillMaxSize(), state=if(screen==lobby)homeScroll else rememberLazyListState(), contentPadding = PaddingValues(start = 18.dp,end = 18.dp,top = 8.dp,bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LazyColumn(Modifier.fillMaxSize(), state=if(screen==lobby)homeScroll else rememberLazyListState(), contentPadding = PaddingValues(start = GlassStyle.ScreenPaddingDp.dp,end = GlassStyle.ScreenPaddingDp.dp,top = 12.dp,bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                     when (screen.path) {
                                         "status" -> {
                                             item { HunterLanding(current, motion) }
@@ -288,8 +289,8 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                         else if(mode=="start" && id>0) mutate("workouts/$id/start")
                                                         else navigate(tabs[2])
                                                     },!writing&&!busy)
-                                                    TextButton(onClick={navigate(tabs[2])}){Text("Choose another workout")}
-                                                    TextButton(onClick={navigate(extras[2])}){Text("Recovery & nutrition")}
+                                                    SystemTextAction(onClick={navigate(tabs[2])}){Text("Choose another workout")}
+                                                    SystemTextAction(onClick={navigate(extras[2])}){Text("Recovery & nutrition")}
                                                 }
                                             }
                                             item { MuscleTargetPanel(current.optJSONObject("targetMuscles"),motion) }
@@ -318,7 +319,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             items(quests,key={it.optInt("id")}) { q ->
                                                 QuestActionCard(q,!busy&&!writing,motion,walk={navigate(walking)},train={navigate(tabs[2])},health={navigate(extras.first{it.path=="health"})},water={amount->mutate("health/water",payload("amount_ml" to amount,"client_operation_id" to UUID.randomUUID().toString()),announce="Water logged")},claim={mutate("quests/"+q.optInt("id")+"/claim",announce="Reward claimed")})
                                             }
-                                            item{TextButton(onClick={web("/missions")}){Text("Full quest history")}}
+                                            item{SystemTextAction(onClick={web("/missions")}){Text("Full quest history")}}
                                         }
                                         "workouts" -> {
                                             item { TrainingJournal(token,refresh,resumeTick,motion,!busy&&!writing,
@@ -327,7 +328,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                             if(current.optJSONObject("activeWorkout")==null) item { NewWorkout(current.rows("exercises"),!writing&&!busy) { name, exercises ->
                                                 mutate("workouts",payload("name" to name,"exercises" to exercises),announce="Workout started")
                                             } }
-                                            item {TextButton(onClick={web("/programs")}){Text("Manage training programs")}}
+                                            item {SystemTextAction(onClick={web("/programs")}){Text("Manage training programs")}}
                                         }
                                         "gates" -> {
                                             item { Heading("DUNGEON GATES","Enter the next dimension") }
@@ -365,7 +366,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                 Text(hunter.optString("codename")+" • Rank "+hunter.optString("rank"),fontSize=21.sp,fontWeight=FontWeight.Bold)
                                                 Text("Available points: "+stats.optInt("stat_points_available"),color=Gold)
                                                 listOf("strength","endurance","agility","vitality","willpower").forEach { stat ->
-                                                    Row(verticalAlignment=Alignment.CenterVertically) {Text(stat.replaceFirstChar{it.uppercase()}+"  "+stats.optInt(stat),Modifier.weight(1f));TextButton(onClick={mutate("hunter/stats",payload("stat" to stat))},enabled=stats.optInt("stat_points_available")>0&&!writing&&!busy){Text("+1")} }
+                                                    Row(verticalAlignment=Alignment.CenterVertically) {Text(stat.replaceFirstChar{it.uppercase()}+"  "+stats.optInt(stat),Modifier.weight(1f));SystemTextAction(onClick={mutate("hunter/stats",payload("stat" to stat))},enabled=stats.optInt("stat_points_available")>0&&!writing&&!busy){Text("+1")} }
                                                 }
                                             } }
                                             item { SkillCollection(current.rows("skills"),motion,!writing&&!busy){id->mutate("hunter/skills/$id",announce="SKILL UNLOCKED")} }
@@ -385,7 +386,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                     SystemAction("+500 mL",{mutate("health/water",payload("amount_ml" to 500,"client_operation_id" to UUID.randomUUID().toString()))},Modifier.weight(1f),!busy&&!writing,secondary=true)
                                                 }
                                                 Text("Log what you actually drink; rest and hydration are not competitive.",color=Muted,fontSize=12.sp)
-                                                water.rows("logs").forEach { log -> Row(verticalAlignment=Alignment.CenterVertically){Text(log.optInt("amountMl").toString()+" mL · "+log.optString("loggedAt"),Modifier.weight(1f));TextButton(onClick={mutate("health/water/"+log.optInt("id"),method="DELETE",announce="Water log removed")},enabled=!busy&&!writing){Text("Remove")}} }
+                                                water.rows("logs").forEach { log -> Row(verticalAlignment=Alignment.CenterVertically){Text(log.optInt("amountMl").toString()+" mL · "+log.optString("loggedAt"),Modifier.weight(1f));SystemTextAction(onClick={mutate("health/water/"+log.optInt("id"),method="DELETE",announce="Water log removed")},enabled=!busy&&!writing){Text("Remove")}} }
                                             } }
                                             item { PanelCard { var steps by remember { mutableStateOf("") }; Text("Steps today",fontWeight=FontWeight.Bold); NumberField("Actual steps",steps,{steps=it});GameButton("Save step total",{mutate("health/steps",payload("steps" to steps.toIntOrNull()))},steps.toIntOrNull()?.let{it in 0..200000}==true&&!writing&&!busy) } }
                                             item { PanelCard {
@@ -412,7 +413,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                                                     Text(meal.uppercase(),color=Cyan)
                                                     val entries=plan.obj("meals").obj(meal).rows("items")
                                                     if(entries.isEmpty())Text("Nothing planned.",color=Muted)
-                                                    entries.forEach { entry -> Row(verticalAlignment=Alignment.CenterVertically) { Text(entry.optString("name")+" • "+entry.optInt("calories")+" kcal",Modifier.weight(1f),fontSize=14.sp);TextButton(onClick={mutate("meals/items/"+entry.optInt("id"),method="DELETE")},enabled=!writing&&!busy){Text("Remove")} } }
+                                                    entries.forEach { entry -> Row(verticalAlignment=Alignment.CenterVertically) { Text(entry.optString("name")+" • "+entry.optInt("calories")+" kcal",Modifier.weight(1f),fontSize=14.sp);SystemTextAction(onClick={mutate("meals/items/"+entry.optInt("id"),method="DELETE")},enabled=!writing&&!busy){Text("Remove")} } }
                                                 } }
                                             }
                                             item { GameButton(if(plan.isNull("loggedAt"))"Record planned meals as eaten" else "Plan already recorded",{mutate("meals/log",payload("date" to plan.optString("date")))},plan.isNull("loggedAt")&&!writing&&!busy) }
@@ -438,7 +439,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
                     if(!liveScreen) NavigationBar(containerColor=Color(0xFF0D1C2D),tonalElevation=0.dp) {
                         tabs.forEach { tab ->
                             val selected=screen==tab || (tab.path=="workouts"&&screen.path.startsWith("workouts/"))
-                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Box(Modifier.size(width=60.dp,height=34.dp).navHalo(Cyan,selected),contentAlignment=Alignment.Center){Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted)}},label={Text(tab.label,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent,selectedTextColor=Cyan,unselectedTextColor=Muted))
+                            NavigationBarItem(selected=selected,onClick={navigate(tab)},icon={Box(Modifier.size(width=56.dp,height=32.dp).navHalo(Cyan,selected),contentAlignment=Alignment.Center){Text(tab.glyph,fontSize=22.sp,color=if(selected)Cyan else Muted,modifier=Modifier.clearAndSetSemantics{})}},label={Text(tab.label,fontSize=12.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent,selectedTextColor=Cyan,unselectedTextColor=Muted))
                         }
                     }
                 }
@@ -446,7 +447,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
         }
     }
     }
-    if(reward.isNotBlank()) SystemDialog(onDismissRequest={reward=""},title={Text("SYSTEM NOTIFICATION",color=Cyan,fontSize=15.sp)},text={Text(reward,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Gold)},confirmButton={TextButton(onClick={reward=""}){Text("Continue")}})
+    if(reward.isNotBlank()) SystemDialog(onDismissRequest={reward=""},title={Text("SYSTEM NOTIFICATION",color=Cyan,fontSize=15.sp)},text={Text(reward,fontSize=24.sp,fontWeight=FontWeight.Bold,color=Gold)},confirmButton={SystemTextAction(onClick={reward=""}){Text("Continue")}})
 }
 
 @Composable private fun Login(busy:Boolean,error:String,onWeb:(String)->Unit,submit:(String,String)->Unit){
@@ -456,7 +457,7 @@ private fun HunterApp(vault: TokenVault, resumeTick: Int, web: (String) -> Unit,
         item { OutlinedTextField(email,{email=it},label={Text("Email")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),singleLine=true,modifier=Modifier.fillMaxWidth()) }
         item { OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,modifier=Modifier.fillMaxWidth()) }
         if(error.isNotBlank())item{Text(error,color=Gold)}
-        item { GameButton(if(busy)"Authenticating…" else "Enter the system",{submit(email,password)},!busy&&email.isNotBlank()&&password.isNotBlank());TextButton(onClick={onWeb("/register")}){Text("Create an account")};TextButton(onClick={onWeb("/forgot-password")}){Text("Reset password")} }
+        item { GameButton(if(busy)"Authenticating…" else "Enter the system",{submit(email,password)},!busy&&email.isNotBlank()&&password.isNotBlank());SystemTextAction(onClick={onWeb("/register")}){Text("Create an account")};SystemTextAction(onClick={onWeb("/forgot-password")}){Text("Reset password")} }
     }
 }
 @Composable private fun Heading(kicker:String,title:String){
@@ -533,7 +534,7 @@ internal fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is
     if(selection==null) {
         val matches=exercises.filter{it.optString("name").contains(query,true)}.take(6)
         if(matches.isEmpty())Text("No matching exercises.",color=Muted)
-        matches.forEach{ex->TextButton(onClick={selection=ex;query=ex.optString("name")}){Text(ex.optString("name"))}}
+        matches.forEach{ex->SystemTextAction(onClick={selection=ex;query=ex.optString("name")}){Text(ex.optString("name"))}}
     }
     if(selection!=null){
         Text("Selected: "+selection?.optString("name"),color=Gold)
@@ -554,11 +555,11 @@ internal fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is
             OutlinedTextField(name,{name=it},label={Text("Workout name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             chosen.toList().forEach { entry -> Row(verticalAlignment=Alignment.CenterVertically){
                 Text(entry.first.optString("name")+" · "+entry.second+" sets",Modifier.weight(1f))
-                TextButton(onClick={chosen.remove(entry)}){Text("Remove")}
+                SystemTextAction(onClick={chosen.remove(entry)}){Text("Remove")}
             }}
             if(chosen.size<20)ExercisePicker(exercises.filter{ex->chosen.none{it.first.optInt("id")==ex.optInt("id")}},enabled){ex,sets->chosen.add(ex to sets)}
             GameButton("Start workout",{val array=JSONArray();chosen.forEach{array.put(payload("exercise_id" to it.first.optInt("id"),"sets" to it.second))};create(name.trim(),array)},enabled&&name.isNotBlank()&&chosen.isNotEmpty())
-            TextButton(onClick={open=false}){Text("Close builder")}
+            SystemTextAction(onClick={open=false}){Text("Close builder")}
         }
     }
 }
@@ -567,9 +568,9 @@ internal fun JSONObject.setDone():Boolean=optBoolean("is_completed")||optInt("is
         var query by remember{mutableStateOf("")};var food by remember{mutableStateOf<JSONObject?>(null)};var meal by remember{mutableStateOf("breakfast")};var servings by remember{mutableStateOf("1")}
         Text("PLAN FOOD",color=Cyan,fontWeight=FontWeight.Bold)
         OutlinedTextField(query,{query=it;food=null},label={Text("Search Filipino foods")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        if(food==null&&query.isNotBlank())foods.filter{it.optString("name").contains(query,true)}.take(6).forEach{ item->TextButton(onClick={food=item;query=item.optString("name")}){Text(item.optString("name"))} }
+        if(food==null&&query.isNotBlank())foods.filter{it.optString("name").contains(query,true)}.take(6).forEach{ item->SystemTextAction(onClick={food=item;query=item.optString("name")}){Text(item.optString("name"))} }
         if(food!=null)Text(food?.optString("servingLabel").orEmpty()+" • "+food?.optInt("calories")+" kcal / serving",color=Muted)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){listOf("breakfast","lunch","dinner","snack").forEach{ m->TextButton(onClick={meal=m},contentPadding=PaddingValues(4.dp)){Text(m.take(1).uppercase()+m.drop(1),fontSize=11.sp,color=if(meal==m)Gold else Muted)} }}
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){listOf("breakfast","lunch","dinner","snack").chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){pair.forEach{m->SystemAction(m.replaceFirstChar{it.uppercase()},{meal=m},Modifier.weight(1f),tone=if(meal==m)Gold else Cyan,secondary=meal!=m)}}}}
         NumberField("Servings",servings,{servings=it},true)
         GameButton("Add to plan",{food?.let{add(it.optInt("id"),meal,servings.toDoubleOrNull()?:1.0)}},enabled&&food!=null&&servings.toDoubleOrNull()?.let{it in .25..20.0}==true)
     }

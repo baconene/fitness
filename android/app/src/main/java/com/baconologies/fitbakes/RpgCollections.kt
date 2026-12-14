@@ -86,7 +86,7 @@ private val muted=Color(0xFFA8B6D0)
             pair.forEach{item->
                 val tone=rarityTone(item.clean("rarity"))
                 val shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-                Column(Modifier.weight(1f).clip(shape).systemFrame(tone).clickable{selected=item.optInt("id")}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Column(Modifier.weight(1f).clip(shape).systemFrame(tone).clickable(role=androidx.compose.ui.semantics.Role.Button){selected=item.optInt("id")}.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Box(Modifier.fillMaxWidth().height(54.dp).background(tone.copy(alpha=.10f),shape),contentAlignment=Alignment.Center){Text(if(item.optBoolean("equippable"))"◇" else "▣",fontSize=32.sp,color=tone)}
                     Text(item.clean("rarity").uppercase().ifBlank{"ITEM"},color=tone,fontSize=10.sp,fontWeight=FontWeight.Bold)
                     Text(item.clean("name"),fontWeight=FontWeight.Bold,fontSize=15.sp)
@@ -98,5 +98,5 @@ private val muted=Color(0xFFA8B6D0)
         }}
     }
     val item=items.firstOrNull{it.optInt("id")==selected}
-    if(item!=null)SystemDialog(onDismissRequest={selected=0},caption="SYSTEM / ITEM DETAILS",tone=rarityTone(item.clean("rarity")),title={Text(item.clean("name"),color=rarityTone(item.clean("rarity")))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(item.clean("rarity")+" · Quantity "+item.optInt("quantity"));if(item.clean("slot").isNotBlank())Text("Slot: "+item.clean("slot"));Text(item.clean("description"));if(item.optBoolean("equipped"))Text("Currently equipped",color=cyan)}},confirmButton={if(item.optBoolean("equippable"))TextButton(onClick={equip(item.optInt("id"),item.optBoolean("equipped"));selected=0},enabled=enabled){Text(if(item.optBoolean("equipped"))"Unequip" else "Equip")}},dismissButton={TextButton(onClick={selected=0}){Text("Close")}})
+    if(item!=null)SystemDialog(onDismissRequest={selected=0},caption="SYSTEM / ITEM DETAILS",tone=rarityTone(item.clean("rarity")),title={Text(item.clean("name"),color=rarityTone(item.clean("rarity")))},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(item.clean("rarity")+" · Quantity "+item.optInt("quantity"));if(item.clean("slot").isNotBlank())Text("Slot: "+item.clean("slot"));Text(item.clean("description"));if(item.optBoolean("equipped"))Text("Currently equipped",color=cyan)}},confirmButton={if(item.optBoolean("equippable"))SystemTextAction(onClick={equip(item.optInt("id"),item.optBoolean("equipped"));selected=0},enabled=enabled){Text(if(item.optBoolean("equipped"))"Unequip" else "Equip")}},dismissButton={SystemTextAction(onClick={selected=0}){Text("Close")}})
 }
